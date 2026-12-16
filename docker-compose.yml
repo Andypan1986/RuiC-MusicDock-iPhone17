@@ -4,10 +4,10 @@ services:
     container_name: musicdock-iphone17
     restart: unless-stopped
     ports:
-      - "${MUSICDOCK_PORT:-8765}:8765"
+      - "${MUSICDOCK_PORT:-8765}:8080"
     environment:
       - MUSICDOCK_HOST=0.0.0.0
-      - MUSICDOCK_PORT=8765
+      - PORT=8080
       - MUSICDOCK_HOME=/data/state
       - MUSICDOCK_MUSIC_DIR=/data/music
       # 放公网时请把下面改成你自己的访问密码（例如 MyMusic2026）
