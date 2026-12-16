@@ -1,4 +1,4 @@
-"""FastAPI 应用：搜索、歌词、下载队列、曲库与设置。"""
+"""FastAPI 应用：搜索、歌词、下载队列、曲库、自定义歌单、iTunes 导入、iPhone 文件导出与 PWA 支持。"""
 
 from __future__ import annotations
 
@@ -12,29 +12,44 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__
-from .config import APP_CN, APP_NAME, MUSIC_DIR, ensure_dirs
+from .config import APP_CN, APP_NAME, MUSIC_DIR, PORT, ensure_dirs
 from .cover import cover_extension, cover_mime, fetch_image
 from .download import DownloadManager
 from .http import make_client
+from .itunes import (
+    build_export_zip_bytes,
+    export_filename,
+    get_lan_addresses,
+    import_items_to_itunes,
+    itunes_status,
+    prepare_apple_compatible_audio,
+)
 from .library import Library
 from .lyrics import LyricsService
 from .models import Track
 from .platform_utils import open_folder, remove_file, reveal_path
 from .playlist import fetch_playlist
+from .ringtone import (
+    create_iphone_ringtone,
+    extract_waveform_peaks,
+    ffmpeg_path,
+    list_ringtones,
+    resolve_ringtone_file,
+    ringtones_dir,
+)
 from .search import SearchService
-from .tagging import read_cover, read_lyrics
-from .textutils import sanitize_filename
-import httpx
-
-from .sources import BY_KEY, get_source, source_infos
-from .sources import mirrors
+from .sources import BY_KEY, get_source, mirrors, source_infos
 from .sources.base import SourceError
+from .tagging import read_cover, read_duration, read_lyrics
+from .textutils import sanitize_filename
+
 
 def _resolve_web_dir() -> Path:
     """PyInstaller 打包后静态文件在 _MEIPASS/web，源码运行时在项目根目录。"""
@@ -51,6 +66,8 @@ _AUDIO_TYPES = {
     "mp3": "audio/mpeg",
     "flac": "audio/flac",
     "m4a": "audio/mp4",
+    "m4r": "audio/mp4",
+    "mp4": "audio/mp4",
     "ogg": "audio/ogg",
     "wav": "audio/wav",
     "aiff": "audio/aiff",
@@ -60,10 +77,54 @@ _AUDIO_TYPES = {
 class DownloadRequest(BaseModel):
     items: list[dict[str, Any]] = Field(default_factory=list)
     quality: str = "lossless"
+    playlist_id: int | None = None
 
 
 class PlaylistRequest(BaseModel):
     url: str
+
+
+class CreatePlaylistRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    description: str = Field(default="", max_length=300)
+    cover_style: str = "rose"
+    item_ids: list[int] = Field(default_factory=list)
+
+
+class UpdatePlaylistRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=300)
+    cover_style: str | None = None
+
+
+class PlaylistItemsRequest(BaseModel):
+    item_ids: list[int] = Field(default_factory=list)
+
+
+class FavoriteRequest(BaseModel):
+    favorite: bool | None = None
+
+
+class ITunesImportRequest(BaseModel):
+    item_ids: list[int] = Field(default_factory=list)
+    playlist_id: int | None = None
+
+
+class ExportZipRequest(BaseModel):
+    item_ids: list[int] = Field(default_factory=list)
+    playlist_id: int | None = None
+    compat: str = "apple"
+    include_lrc: bool = True
+    name: str = "MusicDock-Export"
+
+
+class RingtoneCreateRequest(BaseModel):
+    item_id: int
+    start: float = Field(default=0.0, ge=0.0)
+    duration: float = Field(default=30.0, ge=1.0, le=40.0)
+    fade_in: float = Field(default=1.5, ge=0.0, le=10.0)
+    fade_out: float = Field(default=2.0, ge=0.0, le=10.0)
+    name: str = Field(default="", max_length=100)
 
 
 class SettingsUpdate(BaseModel):
@@ -71,6 +132,9 @@ class SettingsUpdate(BaseModel):
     concurrency: int | None = Field(default=None, ge=1, le=4)
     mirror_enabled: bool | None = None
     quality_pref: str | None = None
+    itunes_auto_import: bool | None = None
+    itunes_dir: str | None = None
+    apple_export_compat: str | None = None
 
 
 @asynccontextmanager
@@ -102,7 +166,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(
         title="MusicDock API",
-        description="本地优先的多音源音乐搜索与下载工作台",
+        description="Apple 风格本地多音源音乐工作台 · 支持 iPhone 17 PWA、iTunes 导入与 iPhone 文件导出",
         version=__version__,
         lifespan=lifespan,
     )
@@ -114,12 +178,45 @@ def create_app() -> FastAPI:
         target = WEB_DIR / "index.html"
         if not target.exists():
             raise HTTPException(status_code=404, detail="前端文件缺失")
-        return FileResponse(target)
+        return FileResponse(target, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    async def manifest():
+        target = WEB_DIR / "manifest.webmanifest"
+        if not target.exists():
+            raise HTTPException(status_code=404, detail="manifest 缺失")
+        return FileResponse(
+            target,
+            media_type="application/manifest+json",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    @app.get("/sw.js", include_in_schema=False)
+    async def service_worker():
+        target = WEB_DIR / "sw.js"
+        if not target.exists():
+            raise HTTPException(status_code=404, detail="Service Worker 缺失")
+        return FileResponse(
+            target,
+            media_type="application/javascript",
+            headers={
+                "Cache-Control": "no-cache",
+                "Service-Worker-Allowed": "/",
+            },
+        )
+
+    @app.get("/apple-touch-icon.png", include_in_schema=False)
+    async def apple_touch_icon():
+        target = WEB_DIR / "icons" / "apple-touch-icon.png"
+        if not target.exists():
+            raise HTTPException(status_code=404, detail="图标缺失")
+        return FileResponse(target, media_type="image/png")
 
     @app.get("/api/health")
     async def health(request: Request):
         manager: DownloadManager = request.app.state.manager
         library: Library = request.app.state.library
+        settings = library.settings()
         return {
             "app": APP_NAME,
             "app_cn": APP_CN,
@@ -128,8 +225,46 @@ def create_app() -> FastAPI:
             "sources": len(BY_KEY),
             "active_jobs": len(manager.snapshot()["active"]),
             "library": library.stats(),
-            "music_dir": str(manager.library.settings().get("save_dir", MUSIC_DIR)),
+            "music_dir": str(settings.get("save_dir", MUSIC_DIR)),
             "mirror_enabled": mirrors.mirror_available(),
+            "itunes": itunes_status(settings.get("itunes_dir", "")),
+        }
+
+    @app.get("/api/network")
+    async def network_info(request: Request):
+        port = request.url.port or PORT
+        return {
+            "port": port,
+            "origin": str(request.base_url).rstrip("/"),
+            "lan": get_lan_addresses(port),
+        }
+
+    @app.get("/api/dashboard")
+    async def dashboard(request: Request):
+        manager: DownloadManager = request.app.state.manager
+        library: Library = request.app.state.library
+        settings = library.settings()
+        save_dir = settings.get("save_dir", str(MUSIC_DIR))
+        port = request.url.port or PORT
+        rt_items = list_ringtones(save_dir)
+        return {
+            "stats": library.stats(),
+            "recent": library.list(limit=12),
+            "favorites": library.list(limit=8, favorites_only=True),
+            "playlists": library.list_playlists(),
+            "downloads": manager.snapshot(),
+            "itunes": itunes_status(settings.get("itunes_dir", "")),
+            "ringtones": {
+                "count": len(rt_items),
+                "items": rt_items[:12],
+                "dir": str(ringtones_dir(save_dir)),
+                "ffmpeg": bool(ffmpeg_path()),
+            },
+            "network": {
+                "port": port,
+                "origin": str(request.base_url).rstrip("/"),
+                "lan": get_lan_addresses(port),
+            },
         }
 
     @app.get("/api/sources")
@@ -263,7 +398,7 @@ def create_app() -> FastAPI:
                 tracks.append(track)
         if not tracks:
             raise HTTPException(status_code=404, detail="搜索结果已过期，请重新搜索")
-        jobs = manager.enqueue(tracks, payload.quality)
+        jobs = manager.enqueue(tracks, payload.quality, playlist_id=payload.playlist_id)
         return {"jobs": jobs, "count": len(jobs)}
 
     @app.get("/api/downloads")
@@ -312,13 +447,27 @@ def create_app() -> FastAPI:
     async def library_list(
         request: Request,
         q: str = "",
+        favorites_only: bool = False,
         limit: int = Query(200, ge=1, le=1000),
     ):
         library: Library = request.app.state.library
         return {
-            "items": library.list(limit=limit, query=q.strip()),
+            "items": library.list(limit=limit, query=q.strip(), favorites_only=favorites_only),
             "stats": library.stats(),
         }
+
+    @app.post("/api/library/{item_id}/favorite")
+    async def library_favorite(
+        request: Request,
+        item_id: int,
+        payload: FavoriteRequest | None = None,
+    ):
+        library: Library = request.app.state.library
+        desired = payload.favorite if payload is not None else None
+        updated = library.set_favorite(item_id, desired)
+        if not updated:
+            raise HTTPException(status_code=404, detail="记录不存在")
+        return {"item": updated, "stats": library.stats()}
 
     @app.delete("/api/library/{item_id}")
     async def library_delete(request: Request, item_id: int, delete_file: bool = True):
@@ -331,8 +480,6 @@ def create_app() -> FastAPI:
             suffix = path.suffix.lower().lstrip(".")
             if path.is_file() and suffix in _AUDIO_TYPES:
                 try:
-                    # Windows 上文件正在被播放器读或被杀毒扫描时会短暂锁住，
-                    # remove_file 会退避重试；仍然失败就明确告诉前端，别只丢一个 500。
                     remove_file(path)
                 except OSError as exc:
                     raise HTTPException(
@@ -343,8 +490,6 @@ def create_app() -> FastAPI:
                             f"（{exc.strerror or exc}）"
                         ),
                     ) from exc
-                # 同名的 .lrc 和封面图是归档时一起落的，删歌时一起收走；
-                # 封面可能正被看图工具打开，删不掉就算了，不影响删歌。
                 for extra in (".lrc", ".jpg", ".jpeg", ".png", ".webp", ".gif"):
                     try:
                         remove_file(path.with_suffix(extra))
@@ -363,6 +508,40 @@ def create_app() -> FastAPI:
         if not path.is_file():
             raise HTTPException(status_code=404, detail="音频文件已被移动或删除")
         return _stream_file(path, request)
+
+    @app.get("/api/library/{item_id}/download")
+    async def library_download(
+        request: Request,
+        item_id: int,
+        compat: str = Query("original", pattern="^(original|apple)$"),
+    ):
+        """导出单首音频文件至 iPhone「文件」App 或浏览器下载目录。"""
+        library: Library = request.app.state.library
+        item = library.get(item_id)
+        if not item:
+            raise HTTPException(status_code=404, detail="记录不存在")
+        path = Path(item["path"])
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="音频文件已被移动或删除")
+
+        converted = False
+        if compat == "apple":
+            ready_path, converted, _ = await asyncio.to_thread(prepare_apple_compatible_audio, item)
+        else:
+            ready_path = path
+
+        ext = ready_path.suffix.lower().lstrip(".")
+        filename = export_filename(item, ext)
+        quoted = quote(filename)
+        media_type = _AUDIO_TYPES.get(ext, "application/octet-stream")
+        ascii_fallback = f"track-{item_id}.{ext or 'mp3'}"
+        headers = {
+            "Content-Disposition": (
+                f'attachment; filename="{ascii_fallback}"; filename*=UTF-8\'\'{quoted}'
+            ),
+            "X-MusicDock-Converted": "alac" if converted else "original",
+        }
+        return FileResponse(ready_path, media_type=media_type, headers=headers)
 
     @app.get("/api/library/{item_id}/lyrics")
     async def library_lyrics(request: Request, item_id: int):
@@ -385,7 +564,6 @@ def create_app() -> FastAPI:
                 lrc = read_lyrics(path)
                 source = "内嵌标签" if lrc else ""
         if not lrc.strip():
-            # 下载时没配到歌词的，播放时再按标题 + 歌手在线找一次
             track = Track(
                 source=str(item["source"]),
                 source_id=str(item["source_id"]),
@@ -408,19 +586,34 @@ def create_app() -> FastAPI:
         return {"lrc": lrc, "source": source, "matched": False}
 
     @app.get("/api/library/{item_id}/cover")
-    async def library_cover(request: Request, item_id: int):
+    async def library_cover(request: Request, item_id: int, inline: bool = False):
         library: Library = request.app.state.library
         item = library.get(item_id)
         if not item:
             raise HTTPException(status_code=404, detail="记录不存在")
         path = Path(item["path"])
         data = read_cover(path) if path.is_file() else b""
+        if not data and path.is_file():
+            for ext_sidecar in (".jpg", ".jpeg", ".png", ".webp"):
+                sidecar = path.with_suffix(ext_sidecar)
+                if sidecar.is_file():
+                    try:
+                        data = sidecar.read_bytes()
+                        break
+                    except OSError:
+                        pass
         if not data and item.get("cover_url"):
             async with make_client() as client:
                 data = await fetch_image(client, str(item["cover_url"]))
         if not data:
             raise HTTPException(status_code=404, detail="这首没有可用封面")
         ext = cover_extension(data) or "jpg"
+        if inline:
+            return Response(
+                content=data,
+                media_type=cover_mime(ext),
+                headers={"Cache-Control": "public, max-age=86400"},
+            )
         filename = sanitize_filename(f"{item['artist_text']} - {item['title']}") + f".{ext}"
         quoted = quote(filename)
         return Response(
@@ -459,6 +652,338 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=500, detail=f"无法打开文件夹：{exc}") from exc
         return {"ok": True, "path": str(folder)}
 
+    # ---------- 自定义歌单 CRUD ----------
+
+    @app.get("/api/playlists")
+    async def playlists_list(request: Request):
+        library: Library = request.app.state.library
+        return {"playlists": library.list_playlists()}
+
+    @app.post("/api/playlists")
+    async def playlists_create(request: Request, payload: CreatePlaylistRequest):
+        library: Library = request.app.state.library
+        try:
+            playlist = library.create_playlist(
+                name=payload.name,
+                description=payload.description,
+                cover_style=payload.cover_style,
+                item_ids=payload.item_ids,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"playlist": playlist}
+
+    @app.get("/api/playlists/{playlist_id}")
+    async def playlists_detail(request: Request, playlist_id: int):
+        library: Library = request.app.state.library
+        playlist = library.get_playlist(playlist_id)
+        if not playlist:
+            raise HTTPException(status_code=404, detail="歌单不存在")
+        return {"playlist": playlist}
+
+    @app.put("/api/playlists/{playlist_id}")
+    async def playlists_update(
+        request: Request, playlist_id: int, payload: UpdatePlaylistRequest
+    ):
+        library: Library = request.app.state.library
+        try:
+            playlist = library.update_playlist(
+                playlist_id,
+                name=payload.name,
+                description=payload.description,
+                cover_style=payload.cover_style,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not playlist:
+            raise HTTPException(status_code=404, detail="歌单不存在")
+        return {"playlist": playlist}
+
+    @app.delete("/api/playlists/{playlist_id}")
+    async def playlists_delete(request: Request, playlist_id: int):
+        library: Library = request.app.state.library
+        if not library.delete_playlist(playlist_id):
+            raise HTTPException(status_code=404, detail="歌单不存在")
+        return {"deleted": playlist_id}
+
+    @app.post("/api/playlists/{playlist_id}/items")
+    async def playlists_add_items(
+        request: Request, playlist_id: int, payload: PlaylistItemsRequest
+    ):
+        library: Library = request.app.state.library
+        if not payload.item_ids:
+            raise HTTPException(status_code=400, detail="没有选择歌曲")
+        playlist = library.add_playlist_items(playlist_id, payload.item_ids)
+        if not playlist:
+            raise HTTPException(status_code=404, detail="歌单不存在")
+        return {"playlist": playlist}
+
+    @app.delete("/api/playlists/{playlist_id}/items/{item_id}")
+    async def playlists_remove_item(request: Request, playlist_id: int, item_id: int):
+        library: Library = request.app.state.library
+        playlist = library.remove_playlist_item(playlist_id, item_id)
+        if not playlist:
+            raise HTTPException(status_code=404, detail="歌单不存在")
+        return {"playlist": playlist}
+
+    @app.put("/api/playlists/{playlist_id}/reorder")
+    async def playlists_reorder(
+        request: Request, playlist_id: int, payload: PlaylistItemsRequest
+    ):
+        library: Library = request.app.state.library
+        playlist = library.reorder_playlist_items(playlist_id, payload.item_ids)
+        if not playlist:
+            raise HTTPException(status_code=404, detail="歌单不存在")
+        return {"playlist": playlist}
+
+    @app.get("/api/playlists/{playlist_id}/export")
+    async def playlists_export_zip(
+        request: Request,
+        playlist_id: int,
+        compat: str = Query("apple", pattern="^(original|apple)$"),
+        include_lrc: bool = True,
+    ):
+        """一键导出整张歌单为 ZIP（含音频、歌词和 M3U8），方便存到 iPhone「文件」或拖入 iTunes。"""
+        library: Library = request.app.state.library
+        playlist = library.get_playlist(playlist_id)
+        if not playlist:
+            raise HTTPException(status_code=404, detail="歌单不存在")
+        items = playlist.get("items") or []
+        if not items:
+            raise HTTPException(status_code=400, detail="歌单里还没有歌曲")
+        data = await asyncio.to_thread(
+            build_export_zip_bytes,
+            items,
+            compat=compat,
+            include_lrc=include_lrc,
+            playlist_name=playlist["name"],
+        )
+        filename = f"{sanitize_filename(playlist['name']) or 'playlist'}.zip"
+        quoted = quote(filename)
+        return Response(
+            content=data,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="playlist-{playlist_id}.zip"; filename*=UTF-8\'\'{quoted}'
+                )
+            },
+        )
+
+    # ---------- iTunes / Apple Music 导入 & 批量导出至 iPhone 文件 ----------
+
+    @app.get("/api/itunes/status")
+    async def get_itunes_status(request: Request):
+        library: Library = request.app.state.library
+        settings = library.settings()
+        return itunes_status(settings.get("itunes_dir", ""))
+
+    @app.post("/api/itunes/import")
+    async def import_to_itunes(request: Request, payload: ITunesImportRequest):
+        library: Library = request.app.state.library
+        settings = library.settings()
+        playlist_name = ""
+        items: list[dict[str, Any]] = []
+        if payload.playlist_id is not None:
+            pl = library.get_playlist(payload.playlist_id)
+            if not pl:
+                raise HTTPException(status_code=404, detail="歌单不存在")
+            items = pl.get("items") or []
+            playlist_name = pl["name"]
+        elif payload.item_ids:
+            items = library.get_many(payload.item_ids)
+        else:
+            raise HTTPException(status_code=400, detail="请选择要导入 iTunes 的歌曲或歌单")
+
+        if not items:
+            raise HTTPException(status_code=404, detail="未找到可导入的曲目")
+
+        save_dir = Path(settings.get("save_dir", str(MUSIC_DIR))).expanduser()
+        result = await asyncio.to_thread(
+            import_items_to_itunes,
+            items,
+            custom_dir=settings.get("itunes_dir", ""),
+            fallback_dir=save_dir,
+            playlist_name=playlist_name,
+        )
+        return result
+
+    @app.post("/api/export/zip")
+    async def export_zip(request: Request, payload: ExportZipRequest):
+        library: Library = request.app.state.library
+        if payload.compat not in {"apple", "original"}:
+            raise HTTPException(status_code=400, detail="无效的导出格式")
+        name = payload.name or "MusicDock-Export"
+        if payload.playlist_id is not None:
+            pl = library.get_playlist(payload.playlist_id)
+            if not pl:
+                raise HTTPException(status_code=404, detail="歌单不存在")
+            items = pl.get("items") or []
+            name = pl["name"]
+        else:
+            items = library.get_many(payload.item_ids)
+        if not items:
+            raise HTTPException(status_code=400, detail="没有可导出的歌曲")
+
+        data = await asyncio.to_thread(
+            build_export_zip_bytes,
+            items,
+            compat=payload.compat,
+            include_lrc=payload.include_lrc,
+            playlist_name=name,
+        )
+        filename = f"{sanitize_filename(name) or 'MusicDock-Export'}.zip"
+        quoted = quote(filename)
+        return Response(
+            content=data,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="musicdock-export.zip"; filename*=UTF-8\'\'{quoted}'
+                )
+            },
+        )
+
+    # ---------- iPhone 铃声工坊 (.m4r 截取与提取到电脑) ----------
+
+    @app.get("/api/library/{item_id}/waveform")
+    async def library_waveform(
+        request: Request,
+        item_id: int,
+        bars: int = Query(72, ge=16, le=160),
+    ):
+        library: Library = request.app.state.library
+        item = library.get(item_id)
+        if not item:
+            raise HTTPException(status_code=404, detail="记录不存在")
+        path = Path(item["path"])
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="音频文件已被移动或删除")
+        duration = await asyncio.to_thread(read_duration, path)
+        if not duration:
+            duration = float(item.get("duration") or 0)
+        peaks = await asyncio.to_thread(extract_waveform_peaks, path, bars)
+        return {
+            "item_id": item_id,
+            "duration": round(float(duration), 2),
+            "peaks": peaks,
+            "ffmpeg": bool(ffmpeg_path()),
+        }
+
+    @app.get("/api/ringtones")
+    async def ringtones_list(request: Request):
+        library: Library = request.app.state.library
+        save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
+        items = list_ringtones(save_dir)
+        return {
+            "items": items,
+            "dir": str(ringtones_dir(save_dir)),
+            "ffmpeg": bool(ffmpeg_path()),
+        }
+
+    @app.post("/api/ringtones")
+    async def ringtones_create(request: Request, payload: RingtoneCreateRequest):
+        library: Library = request.app.state.library
+        item = library.get(payload.item_id)
+        if not item:
+            raise HTTPException(status_code=404, detail="歌曲记录不存在")
+        path = Path(item["path"])
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="源音频文件不存在")
+        save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
+        custom_title = payload.name.strip() or item["title"]
+        artist = "" if payload.name.strip() else item.get("artist_text", "")
+        try:
+            ringtone = await asyncio.to_thread(
+                create_iphone_ringtone,
+                path,
+                save_dir=save_dir,
+                start=payload.start,
+                duration=payload.duration,
+                fade_in=payload.fade_in,
+                fade_out=payload.fade_out,
+                title=custom_title,
+                artist=artist,
+            )
+        except RuntimeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        encoded_name = quote(ringtone["filename"])
+        ringtone["download_url"] = f"/api/ringtones/{encoded_name}/download"
+        ringtone["stream_url"] = f"/api/ringtones/{encoded_name}/stream"
+        return {
+            "ringtone": ringtone,
+            "dir": str(ringtones_dir(save_dir)),
+        }
+
+    @app.get("/api/ringtones/{filename}/stream")
+    async def ringtones_stream(request: Request, filename: str):
+        library: Library = request.app.state.library
+        save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
+        target = resolve_ringtone_file(save_dir, filename)
+        if not target:
+            raise HTTPException(status_code=404, detail="铃声文件不存在")
+        return _stream_file(target, request)
+
+    @app.get("/api/ringtones/{filename}/download")
+    async def ringtones_download(request: Request, filename: str):
+        library: Library = request.app.state.library
+        save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
+        target = resolve_ringtone_file(save_dir, filename)
+        if not target:
+            raise HTTPException(status_code=404, detail="铃声文件不存在")
+        quoted = quote(target.name)
+        return FileResponse(
+            target,
+            media_type="audio/x-m4r",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="ringtone.m4r"; filename*=UTF-8\'\'{quoted}'
+                )
+            },
+        )
+
+    @app.post("/api/ringtones/{filename}/reveal")
+    async def ringtones_reveal(request: Request, filename: str):
+        library: Library = request.app.state.library
+        save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
+        target = resolve_ringtone_file(save_dir, filename)
+        if not target:
+            raise HTTPException(status_code=404, detail="铃声文件不存在")
+        try:
+            reveal_path(target)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"无法定位文件：{exc}") from exc
+        return {"ok": True, "path": str(target)}
+
+    @app.post("/api/ringtones/open-folder")
+    async def ringtones_open_folder(request: Request):
+        library: Library = request.app.state.library
+        save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
+        folder = ringtones_dir(save_dir)
+        try:
+            open_folder(folder)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"无法打开铃声目录：{exc}") from exc
+        return {"ok": True, "path": str(folder)}
+
+    @app.delete("/api/ringtones/{filename}")
+    async def ringtones_delete(request: Request, filename: str):
+        library: Library = request.app.state.library
+        save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
+        target = resolve_ringtone_file(save_dir, filename)
+        if not target:
+            raise HTTPException(status_code=404, detail="铃声文件不存在")
+        try:
+            remove_file(target)
+        except OSError as exc:
+            raise HTTPException(status_code=409, detail=f"删除失败：{exc}") from exc
+        return {"deleted": filename}
+
+    # ---------- 外部平台公开歌单解析 ----------
+
     @app.post("/api/playlist")
     async def playlist(request: Request, payload: PlaylistRequest):
         search_service: SearchService = request.app.state.search
@@ -471,6 +996,8 @@ def create_app() -> FastAPI:
         search_service.remember(tracks)
         return result
 
+    # ---------- 设置 ----------
+
     @app.get("/api/settings")
     async def get_settings(request: Request):
         library: Library = request.app.state.library
@@ -480,6 +1007,10 @@ def create_app() -> FastAPI:
             "concurrency": int(values.get("concurrency", "2") or 2),
             "mirror_enabled": mirrors.mirror_available(),
             "quality_pref": values.get("quality_pref", "lossless"),
+            "itunes_auto_import": values.get("itunes_auto_import", "0") == "1",
+            "itunes_dir": values.get("itunes_dir", ""),
+            "apple_export_compat": values.get("apple_export_compat", "apple"),
+            "itunes_status": itunes_status(values.get("itunes_dir", "")),
             "music_dir": str(MUSIC_DIR),
             "version": __version__,
         }
@@ -509,6 +1040,25 @@ def create_app() -> FastAPI:
             if payload.quality_pref not in {"lossless", "best", "standard"}:
                 raise HTTPException(status_code=400, detail="未知的音质偏好")
             updates["quality_pref"] = payload.quality_pref
+        if payload.itunes_auto_import is not None:
+            updates["itunes_auto_import"] = "1" if payload.itunes_auto_import else "0"
+        if payload.itunes_dir is not None:
+            raw_dir = payload.itunes_dir.strip()
+            if raw_dir:
+                folder = Path(raw_dir).expanduser()
+                if not folder.is_absolute():
+                    raise HTTPException(status_code=400, detail="iTunes 目录请填写绝对路径")
+                try:
+                    folder.mkdir(parents=True, exist_ok=True)
+                except OSError as exc:
+                    raise HTTPException(status_code=400, detail=f"iTunes 目录不可写：{exc}") from exc
+                updates["itunes_dir"] = str(folder)
+            else:
+                updates["itunes_dir"] = ""
+        if payload.apple_export_compat is not None:
+            if payload.apple_export_compat not in {"apple", "original"}:
+                raise HTTPException(status_code=400, detail="未知的导出格式偏好")
+            updates["apple_export_compat"] = payload.apple_export_compat
         library.save_settings(updates)
         values = library.settings()
         return {
@@ -516,6 +1066,10 @@ def create_app() -> FastAPI:
             "concurrency": int(values.get("concurrency", "2") or 2),
             "mirror_enabled": mirrors.mirror_available(),
             "quality_pref": values.get("quality_pref", "lossless"),
+            "itunes_auto_import": values.get("itunes_auto_import", "0") == "1",
+            "itunes_dir": values.get("itunes_dir", ""),
+            "apple_export_compat": values.get("apple_export_compat", "apple"),
+            "itunes_status": itunes_status(values.get("itunes_dir", "")),
             "restart_required": payload.concurrency is not None,
         }
 

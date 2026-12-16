@@ -80,6 +80,7 @@ class DownloadJob:
     provider: str = ""
     note: str = ""
     error: str = ""
+    playlist_id: int | None = None
     created_at: float = field(default_factory=time.time)
     started_at: float = 0.0
     finished_at: float = 0.0
@@ -112,6 +113,7 @@ class DownloadJob:
             "provider": self.provider,
             "note": self.note,
             "error": self.error,
+            "playlist_id": self.playlist_id,
             "created_at": self.created_at,
             "finished_at": self.finished_at,
         }
@@ -150,7 +152,12 @@ class DownloadManager:
 
     # ---------- 对外接口 ----------
 
-    def enqueue(self, tracks: Iterable[Track], quality_pref: str = "lossless") -> list[dict]:
+    def enqueue(
+        self,
+        tracks: Iterable[Track],
+        quality_pref: str = "lossless",
+        playlist_id: int | None = None,
+    ) -> list[dict]:
         quality_pref = quality_pref if quality_pref in {"lossless", "best", "standard"} else "lossless"
         created: list[DownloadJob] = []
         for track in tracks:
@@ -159,9 +166,11 @@ class DownloadManager:
                 None,
             )
             if existing:
+                if playlist_id and not existing.playlist_id:
+                    existing.playlist_id = playlist_id
                 created.append(existing)
                 continue
-            job = DownloadJob(track=track, quality_pref=quality_pref)
+            job = DownloadJob(track=track, quality_pref=quality_pref, playlist_id=playlist_id)
             self.jobs[job.id] = job
             self.queue.put_nowait(job)
             created.append(job)
@@ -337,6 +346,28 @@ class DownloadManager:
             provider=target.provider,
             lyrics=bool(lrc.strip()),
         )
+        if job.playlist_id and item.get("id"):
+            try:
+                self.library.add_playlist_items(job.playlist_id, [int(item["id"])])
+            except Exception:
+                pass
+        current_settings = self.library.settings()
+        if current_settings.get("itunes_auto_import") == "1" and item.get("id"):
+            try:
+                from .itunes import import_items_to_itunes
+
+                result = await asyncio.to_thread(
+                    import_items_to_itunes,
+                    [item],
+                    custom_dir=current_settings.get("itunes_dir", ""),
+                    fallback_dir=save_dir,
+                )
+                if result.get("imported_count"):
+                    job.note = (
+                        f"{job.note} · 已自动导入 iTunes" if job.note else "已自动导入 iTunes 曲库"
+                    )
+            except Exception:
+                pass
         job.path = str(final_path)
         job.status = "done"
         job.finished_at = time.time()

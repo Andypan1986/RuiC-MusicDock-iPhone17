@@ -2,18 +2,48 @@
   <img src="assets/logo.svg" width="112" height="112" alt="RuiC-MusicDock logo">
 </p>
 
-<h1 align="center">RuiC-MusicDock</h1>
+<h1 align="center">RuiC-MusicDock · iPhone 17 Apple UI 改良版</h1>
 
 <p align="center">
-  本地优先的多音源音乐搜索与下载工作台<br>
-  九个公开音源 · 默认八个一起搜 · 无损优先 · 封面歌词自动归档
+  Apple Music 风格本地无损音乐 Dashboard · 专为 iPhone 17 主屏幕打造<br>
+  多音源无损下载 · 歌单与 4 种播放模式 · 导入 iTunes 曲库 · 导出到 iPhone 文件 · iPhone 铃声 (.m4r) 工坊
 </p>
+
+> 基于 [HRuiCcc/RuiC-MusicDock](https://github.com/HRuiCcc/RuiC-MusicDock)（MIT 许可）深度蒸馏改良。
+
+## iPhone 17 专属增强功能
+
+- **Apple HIG 苹果原生风格界面**：适配 iPhone 17 灵动岛与底部安全区，支持**浅色系统分组 / 深色纯黑 OLED** 双主题、毛玻璃 5 标签底栏、悬浮迷你播放器与全屏动态封面播放页（含滚动歌词与 iOS 锁屏/灵动岛 MediaSession 控制）。
+- **添加到 iPhone 主屏幕（PWA）**：内置 `manifest.webmanifest`、Service Worker 离线外壳与苹果红白音符主屏幕图标；Safari 点击「分享 → 添加到主屏幕」即全屏运行。
+- **完整播放引擎与自定义歌单**：SQLite 持久化自定义歌单与「我喜欢的音乐」、待播队列管理，支持 **列表循环 / 随机播放 / 单曲循环 / 顺序播放** 四种播放模式。
+- **导入 iTunes / Apple Music 音乐库**：支持单曲、多选、整张歌单或「下载后自动导入」，自动定位 macOS/Windows 的「Automatically Add to Music/iTunes」目录；安装 `ffmpeg` 后自动将 FLAC 无损转为 **Apple Lossless (ALAC `.m4a`)** 并保留封面与歌词。
+- **导出到 iPhone「文件」App**：单曲支持呼出 iOS 原生分享面板（「存储到“文件”」/ AirDrop）与直链下载；支持单曲/歌单打包 `.zip`（含音频、`.lrc` 与 `.m3u8`）。
+- **iPhone 铃声工坊（`.m4r` 截取与提取到电脑）**：可视化波形图点击选段、1–40 秒精准裁剪（15s / 30s / 40s 快捷预设）、片段实时循环试听、平滑淡入/淡出，一键编码为原生 `.m4r` 并提取至电脑 `<下载目录>/Ringtones/`（同时支持直接下载到当前设备）。
+
+### 本机电脑快速启动（供 iPhone 17 同 Wi-Fi 访问）
+
+```bash
+# 1. 安装 Python 依赖
+./scripts/setup.sh            # Windows 运行 scripts\setup.bat
+
+# 2. （推荐）安装 ffmpeg 以开启 .m4r 铃声制作与 FLAC→ALAC 无损转换
+#    macOS:   brew install ffmpeg
+#    Windows: winget install Gyan.FFmpeg
+#    Ubuntu:  sudo apt install ffmpeg
+
+# 3. 一键局域网启动（终端会打印 iPhone 17 访问地址）
+./scripts/start_iphone.sh     # Windows 运行 scripts\start_iphone.bat
+```
+
+在 iPhone 17 的 Safari 中打开终端显示的 `http://<电脑局域网IP>:8765`，点击底部「分享」→「添加到主屏幕」即可。
+
+---
 
 ![音乐坞首页](docs/screenshots/home.png)
 
 音乐坞是一个本地优先的音乐工作台，macOS、Windows、Linux 都能跑。Windows 另有 **Python + FastAPI + WebView2** 桌面版：后端在本机启动，界面嵌入独立桌面窗口，不会额外打开系统浏览器；数据、曲库和设置保存在本地 SQLite。没有账号体系、云端同步或自建服务器。底层 Web 界面也可以通过浏览器访问，便于开发和调试。
 
-## 功能
+## 原项目基础功能
 
 - **多音源聚合搜索**：网易云、酷我、5sing、Audius、ccMixter、维基共享资源、Jamendo、自由音乐档案（FMA），另外可手动开启互联网档案馆（默认关闭）。
 - **逐源流式返回**：哪个音源先返回就先显示，不用等最慢的那个；单源超时 12 秒，不影响其它源。
