@@ -21,9 +21,7 @@ COPY web ./web
 RUN pip install --upgrade pip && pip install . \
     && mkdir -p /data/state /data/music
 
-VOLUME ["/data"]
-
 EXPOSE 8080
 
-# 兼容 Zeabur (默认 8080) / Railway / Render / Fly.io 注入的动态 PORT 环境变量
+# 兼容 Railway / Zeabur / Render / Fly.io 注入的动态 PORT 环境变量
 CMD ["sh", "-c", "exec python -m musicdock serve --host 0.0.0.0 --port ${PORT:-8080} --no-open"]
