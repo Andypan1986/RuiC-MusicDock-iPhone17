@@ -32,7 +32,7 @@ DB_PATH: Path = HOME_DIR / "library.db"
 CACHE_DIR: Path = HOME_DIR / "cache"
 
 HOST = os.getenv("MUSICDOCK_HOST", "127.0.0.1")
-PORT = int(os.getenv("MUSICDOCK_PORT", "8765"))
+PORT = int(os.getenv("MUSICDOCK_PORT") or os.getenv("PORT") or "8765")
 MIRRORS_ENABLED = os.getenv("MUSICDOCK_MIRRORS", "1") not in {"0", "false", "False"}
 
 # 单次搜索每个音源最多返回多少条；也会被请求参数限制。

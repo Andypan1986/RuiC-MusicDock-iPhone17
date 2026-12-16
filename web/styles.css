@@ -2863,3 +2863,60 @@ body.is-playing .np-artwork-box {
   color: var(--text-secondary);
   word-break: break-all;
 }
+
+/* ==========================================================================
+   Apple-style Cloud Access Lock Screen
+   ========================================================================== */
+
+.lock-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.lock-card {
+  width: 100%;
+  max-width: 340px;
+  padding: 28px 22px 24px;
+  border-radius: 26px;
+  background: var(--bg-elevated);
+  border: 0.5px solid var(--glass-border);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.lock-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  box-shadow: 0 10px 26px rgba(250, 36, 60, 0.34);
+}
+
+.lock-card h2 {
+  margin: 4px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.lock-card p {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.lock-error {
+  color: var(--danger) !important;
+  font-size: 13px !important;
+  font-weight: 600;
+  margin: -4px 0 2px !important;
+}

@@ -720,6 +720,18 @@
     </div>
   </div>
 
+  <!-- Apple 风格云端访问密码锁屏（仅在配置 MUSICDOCK_ACCESS_KEY 时显示） -->
+  <div class="lock-screen" id="lockScreen" hidden>
+    <form class="lock-card" id="lockForm">
+      <img src="/static/icons/icon-192.png" alt="MusicDock" class="lock-icon">
+      <h2>MusicDock 音乐坞</h2>
+      <p>已开启私人访问保护，输入密码解锁你的个人曲库</p>
+      <input id="lockPassword" type="password" class="ios-input" placeholder="输入访问密码" autocomplete="current-password" required>
+      <p class="lock-error" id="lockError" hidden></p>
+      <button class="btn-apple-primary full-width" id="lockSubmit" type="submit">解锁进入</button>
+    </form>
+  </div>
+
   <!-- 顶部胶囊 Toast（灵动岛风格） -->
   <div class="toasts" id="toasts" aria-live="polite"></div>
 

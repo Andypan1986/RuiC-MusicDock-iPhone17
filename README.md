@@ -20,6 +20,20 @@
 - **导出到 iPhone「文件」App**：单曲支持呼出 iOS 原生分享面板（「存储到“文件”」/ AirDrop）与直链下载；支持单曲/歌单打包 `.zip`（含音频、`.lrc` 与 `.m3u8`）。
 - **iPhone 铃声工坊（`.m4r` 截取与提取到电脑）**：可视化波形图点击选段、1–40 秒精准裁剪（15s / 30s / 40s 快捷预设）、片段实时循环试听、平滑淡入/淡出，一键编码为原生 `.m4r` 并提取至电脑 `<下载目录>/Ringtones/`（同时支持直接下载到当前设备）。
 
+- **云端访问密码锁（公网安全）**：配置环境变量 `MUSICDOCK_ACCESS_KEY` 即可开启 Apple 风格锁屏鉴权（30 天记住登录），安全部署到公网供手机 5G/4G 流量随时直连。
+
+### 脱离电脑 · iPhone 手机流量（5G/4G）随时使用（云端一键部署）
+
+无需打开电脑，使用 **Zeabur / Render / Railway** 或任意带 Docker 的云服务器（建议选 **东京 / 新加坡** 节点）：
+
+1. 登录 [Zeabur](https://zeabur.com) 或 [Render](https://render.com)（直接用 GitHub 账号登录，手机浏览器就能操作）。
+2. 新建服务 → 选择你的 GitHub 仓库 `Andypan1986/RuiC-MusicDock-iPhone17`（自动识别内置 `ffmpeg` 的 `Dockerfile`）。
+3. 在环境变量中添加：
+   - `MUSICDOCK_ACCESS_KEY` = 你自己设定的访问密码（例如 `MyMusic2026`）
+4. （可选）挂载持久化存储卷到 `/data`，重启不丢歌单与已下载歌曲。
+5. 绑定免费生成的 `https://xxx.zeabur.app` 或 `https://xxx.onrender.com` 域名。
+6. 用 **iPhone 17 Safari（手机流量即可）** 打开该 `https://` 网址 → 输入访问密码解锁 → 点击底部 **「分享」→「添加到主屏幕」**，即可脱离电脑随时使用全部功能！
+
 ### 本机电脑快速启动（供 iPhone 17 同 Wi-Fi 访问）
 
 ```bash

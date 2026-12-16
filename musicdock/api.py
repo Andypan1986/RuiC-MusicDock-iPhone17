@@ -14,11 +14,20 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__
+from .auth import (
+    AUTH_COOKIE_NAME,
+    COOKIE_MAX_AGE,
+    auth_enabled,
+    expected_token,
+    is_public_path,
+    verify_cookie,
+    verify_password,
+)
 from .config import APP_CN, APP_NAME, MUSIC_DIR, PORT, ensure_dirs
 from .cover import cover_extension, cover_mime, fetch_image
 from .download import DownloadManager
@@ -163,13 +172,29 @@ async def lifespan(app: FastAPI):
         await manager.stop()
 
 
+class AuthLoginRequest(BaseModel):
+    password: str = Field(..., min_length=1, max_length=256)
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="MusicDock API",
-        description="Apple 风格本地多音源音乐工作台 · 支持 iPhone 17 PWA、iTunes 导入与 iPhone 文件导出",
+        description="Apple 风格本地多音源音乐工作台 · 支持 iPhone 17 PWA、云端流量直连、iTunes 导入与铃声制作",
         version=__version__,
         lifespan=lifespan,
     )
+
+    @app.middleware("http")
+    async def access_key_guard(request: Request, call_next):
+        if auth_enabled() and not is_public_path(request.url.path):
+            token = request.cookies.get(AUTH_COOKIE_NAME)
+            if not verify_cookie(token):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "需要验证访问密码", "auth_required": True},
+                )
+        return await call_next(request)
+
     if WEB_DIR.exists():
         app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
@@ -211,6 +236,40 @@ def create_app() -> FastAPI:
         if not target.exists():
             raise HTTPException(status_code=404, detail="图标缺失")
         return FileResponse(target, media_type="image/png")
+
+    @app.get("/api/auth/status")
+    async def auth_status(request: Request):
+        enabled = auth_enabled()
+        authenticated = (not enabled) or verify_cookie(request.cookies.get(AUTH_COOKIE_NAME))
+        return {"enabled": enabled, "authenticated": authenticated}
+
+    @app.post("/api/auth/login")
+    async def auth_login(request: Request, payload: AuthLoginRequest):
+        if not auth_enabled():
+            return {"ok": True, "enabled": False}
+        if not verify_password(payload.password):
+            raise HTTPException(status_code=401, detail="访问密码不正确")
+        is_https = (
+            request.url.scheme == "https"
+            or request.headers.get("x-forwarded-proto", "").lower() == "https"
+        )
+        resp = JSONResponse({"ok": True, "enabled": True})
+        resp.set_cookie(
+            key=AUTH_COOKIE_NAME,
+            value=expected_token(),
+            max_age=COOKIE_MAX_AGE,
+            httponly=True,
+            samesite="lax",
+            secure=is_https,
+            path="/",
+        )
+        return resp
+
+    @app.post("/api/auth/logout")
+    async def auth_logout():
+        resp = JSONResponse({"ok": True})
+        resp.delete_cookie(key=AUTH_COOKIE_NAME, path="/")
+        return resp
 
     @app.get("/api/health")
     async def health(request: Request):

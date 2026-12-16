@@ -242,6 +242,50 @@ function buildPlaylistCoverNode(playlist) {
 
 /* ---------- 启动与初始化 ---------- */
 
+async function ensureAuthenticated() {
+  try {
+    const status = await api("/api/auth/status");
+    if (!status.enabled || status.authenticated) {
+      $("#lockScreen").hidden = true;
+      return true;
+    }
+  } catch {
+    return true;
+  }
+  $("#lockScreen").hidden = false;
+  return new Promise((resolve) => {
+    const form = $("#lockForm");
+    const input = $("#lockPassword");
+    const errEl = $("#lockError");
+    const btn = $("#lockSubmit");
+    setTimeout(() => input.focus(), 60);
+    const onSubmit = async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      btn.disabled = true;
+      btn.textContent = "验证中…";
+      try {
+        await api("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ password: input.value }),
+        });
+        input.value = "";
+        $("#lockScreen").hidden = true;
+        form.removeEventListener("submit", onSubmit);
+        resolve(true);
+      } catch (err) {
+        errEl.textContent = err.message || "密码不正确";
+        errEl.hidden = false;
+        input.select();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "解锁进入";
+      }
+    };
+    form.addEventListener("submit", onSubmit);
+  });
+}
+
 async function init() {
   applyTheme(state.theme);
   registerServiceWorker();
@@ -252,6 +296,8 @@ async function init() {
 
   bindEvents();
   syncPlayModeUI();
+
+  await ensureAuthenticated();
 
   await Promise.all([
     loadSources(),

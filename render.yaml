@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: musicdock-iphone17
+    runtime: docker
+    region: singapore
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: MUSICDOCK_ACCESS_KEY
+        sync: false
+      - key: MUSICDOCK_MIRRORS
+        value: "1"
