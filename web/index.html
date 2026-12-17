@@ -59,6 +59,8 @@
     <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="6.5" cy="17.5" r="2.5"/><path d="M8.7 8.5L20 19M8.7 15.5L20 5"/></symbol>
     <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="9" width="17" height="4" rx="1"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7M12 9v12M12 9c-1.5-3-5.5-3-5.5-.5S9.5 9 12 9zm0 0c1.5-3 5.5-3 5.5-.5S14.5 9 12 9z"/></symbol>
     <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h3.5A4.5 4.5 0 0 0 21 8.5C21 5.4 17 3 12 3z"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="10.5" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="7.5" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.8-3.6 3.5-5.5 7-5.5s6.2 1.9 7 5.5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.6-3 7.9-7 9.5-4-1.6-7-4.9-7-9.5V6l7-3z"/></symbol>
   </svg>
 
   <div class="app-shell">
@@ -101,6 +103,10 @@
       </div>
 
       <div class="sidebar-foot">
+        <button class="sidebar-pill-btn" id="sidebarAccountBtn" type="button">
+          <svg><use href="#i-user"/></svg>
+          <span id="sidebarAccountLabel">登录 / 注册</span>
+        </button>
         <button class="sidebar-pill-btn" id="sidebarRingtoneBtn" type="button">
           <svg><use href="#i-bell"/></svg>
           <span>铃声</span>
@@ -129,6 +135,10 @@
               <span id="shichenLabel">午时 · 赤</span>
             </button>
             <div class="header-actions">
+              <button class="account-pill" id="homeAccountBtn" type="button" aria-label="账号登录或注册">
+                <span class="account-avatar" id="homeAccountAvatar"><svg><use href="#i-user"/></svg></span>
+                <span class="account-pill-name" id="homeAccountName">登录</span>
+              </button>
               <button class="icon-circle" id="homeQueueBtn" type="button" aria-label="下载队列">
                 <svg><use href="#i-download"/></svg>
                 <span class="dot-badge" id="homeQueueCount" hidden>0</span>
@@ -326,6 +336,7 @@
         </div>
 
         <div class="track-list-card" id="libraryList"></div>
+        <p class="swipe-hint-tip" id="librarySwipeHint" hidden>向左滑动歌曲可确认删除</p>
       </section>
 
       <!-- ==================== 歌单 ==================== -->
@@ -344,7 +355,8 @@
             <h1 class="ios-large-title" id="playlistsTitle">歌单</h1>
           </header>
 
-          <div class="playlist-grid" id="playlistGrid"></div>
+          <div id="playlistGrid"></div>
+          <p class="swipe-hint-tip" id="playlistsSwipeHint" hidden>向左滑动自建歌单可确认删除</p>
         </div>
 
         <div id="playlistDetailView" hidden>
@@ -396,6 +408,35 @@
         </header>
 
         <form id="settingsForm" class="ios-settings">
+          <div class="settings-group">
+            <h2 class="settings-group-title">账号与云端空间</h2>
+            <div class="ios-list-card">
+              <button class="ios-cell is-clickable" id="settingsAccountBtn" type="button">
+                <div class="cell-label">
+                  <strong id="settingsAccountTitle">试用模式 · 未登录</strong>
+                  <small id="settingsAccountSub">登录或注册以保存独立歌单与曲库</small>
+                </div>
+                <span class="status-tag" id="settingsAccountAction">登录 / 注册</span>
+              </button>
+              <button class="ios-cell is-clickable" id="settingsLogoutBtn" type="button" hidden>
+                <div class="cell-label">
+                  <strong style="color:var(--danger)">退出当前账号</strong>
+                  <small>退出后仍可继续以访客模式试用</small>
+                </div>
+                <svg class="chevron"><use href="#i-chevron-right"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-group" id="adminUsersGroup" hidden>
+            <div class="queue-group-head" style="padding:0 14px">
+              <h2 class="settings-group-title" style="margin:0">管理员 · 用户管理</h2>
+              <button class="text-link" id="adminRefreshUsersBtn" type="button" style="font-size:12.5px">刷新</button>
+            </div>
+            <div class="ios-list-card" id="adminUsersList"></div>
+            <p class="swipe-hint-tip">主管理员 ipan · 往左滑或点删除可移除其他用户</p>
+          </div>
+
           <div class="settings-group">
             <h2 class="settings-group-title">主题与时辰五色</h2>
             <div class="ios-list-card">
@@ -589,10 +630,16 @@
           <span class="grabber"></span>
         </button>
         <div class="np-head-row">
-          <span class="np-quality-pill" id="npQualityBadge">无损</span>
-          <button class="np-icon-btn" id="npMoreBtn" type="button" aria-label="更多">
-            <svg><use href="#i-more"/></svg>
+          <button class="np-back-home-btn" id="npBackHomeBtn" type="button" aria-label="返回主界面">
+            <svg><use href="#i-chevron-left"/></svg>
+            <span>返回主界面</span>
           </button>
+          <div class="np-head-right">
+            <span class="np-quality-pill" id="npQualityBadge">无损</span>
+            <button class="np-icon-btn" id="npMoreBtn" type="button" aria-label="更多">
+              <svg><use href="#i-more"/></svg>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -609,6 +656,7 @@
             <p id="npArtist"></p>
           </div>
           <div class="np-track-quick">
+            <span id="npDownloadSlot" hidden></span>
             <button class="np-circle-btn" id="npFavoriteBtn" type="button" aria-label="喜欢">
               <svg><use href="#i-heart"/></svg>
             </button>
@@ -693,6 +741,9 @@
     </div>
   </div>
 
+  <!-- 优雅「下载到本地试听」液态玻璃光晕提示卡 -->
+  <div class="preview-fallback-banner" id="previewFallbackBanner" hidden role="status"></div>
+
   <!-- 遮罩与下载队列 Sheet -->
   <div class="scrim" id="scrim" hidden></div>
 
@@ -711,8 +762,12 @@
         <div id="queueActive" class="queue-list"></div>
       </div>
       <div class="queue-group">
-        <h3>已完成</h3>
+        <div class="queue-group-head">
+          <h3>下载记录</h3>
+          <button class="text-link" id="clearQueueHistoryBtn" type="button" style="font-size:12.5px" hidden>清空记录</button>
+        </div>
         <div id="queueRecent" class="queue-list"></div>
+        <p class="swipe-hint-tip" id="queueSwipeHint" hidden>向左滑动记录可确认删除</p>
       </div>
     </div>
   </aside>

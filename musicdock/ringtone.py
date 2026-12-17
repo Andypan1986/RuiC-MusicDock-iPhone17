@@ -1,13 +1,14 @@
-"""iPhone 铃声 (.m4r) 截取、淡入淡出、波形包络采样与本机提取归档。
+"""iPhone 铃声 (.m4r) 截取、淡入淡出、波形包络采样与本机提取归档（支持按用户隔离）。
 
 Apple iPhone 铃声规范：
 - 容器/编码：AAC (MPEG-4 Audio)，文件扩展名 `.m4r`
 - 最长时长：40 秒（默认 30 秒，精确裁剪到 0.1 秒）
-- 支持平滑淡入/淡出（afade），自动落盘到 `<save_dir>/Ringtones/` 方便直接提取到电脑与同步至 iPhone。
+- 支持平滑淡入/淡出（afade），自动落盘到 `<save_dir>/Ringtones/<owner>/` 方便直接提取与同步至 iPhone。
 """
 
 from __future__ import annotations
 
+import re
 import shutil
 import struct
 import subprocess
@@ -22,10 +23,44 @@ MAX_RINGTONE_SECONDS = 40.0
 MIN_RINGTONE_SECONDS = 1.0
 
 
-def ringtones_dir(save_dir: str | Path) -> Path:
-    folder = Path(save_dir).expanduser() / "Ringtones"
+def _safe_owner(owner_id: str) -> str:
+    clean = re.sub(r"[^a-zA-Z0-9_-]+", "_", (owner_id or "").strip())
+    return clean.strip("_")[:48]
+
+
+def ringtones_dir(save_dir: str | Path, owner_id: str = "") -> Path:
+    base = Path(save_dir).expanduser() / "Ringtones"
+    safe = _safe_owner(owner_id)
+    folder = (base / safe) if safe else base
     folder.mkdir(parents=True, exist_ok=True)
     return folder
+
+
+def migrate_guest_ringtones(save_dir: str | Path, guest_owner_id: str, user_owner_id: str) -> int:
+    """将访客试用期间制作的铃声文件迁移到新注册/登录用户的铃声目录。"""
+    g = _safe_owner(guest_owner_id)
+    u = _safe_owner(user_owner_id)
+    if not g or not u or g == u:
+        return 0
+    src_dir = Path(save_dir).expanduser() / "Ringtones" / g
+    if not src_dir.is_dir():
+        return 0
+    dst_dir = ringtones_dir(save_dir, user_owner_id)
+    moved = 0
+    for item in list(src_dir.iterdir()):
+        if item.is_file() and item.suffix.lower() == ".m4r":
+            target = _unique_ringtone_path(dst_dir, item.stem)
+            try:
+                shutil.move(str(item), str(target))
+                moved += 1
+            except OSError:
+                pass
+    try:
+        if not any(src_dir.iterdir()):
+            src_dir.rmdir()
+    except OSError:
+        pass
+    return moved
 
 
 def ffmpeg_path() -> str | None:
@@ -55,6 +90,7 @@ def create_iphone_ringtone(
     fade_out: float = 2.0,
     title: str = "",
     artist: str = "",
+    owner_id: str = "",
 ) -> dict[str, Any]:
     """将本地音频的 [start, start + duration] 截取并编码为 iPhone 原生 `.m4r` 铃声。"""
     src = Path(source_path)
@@ -87,7 +123,7 @@ def create_iphone_ringtone(
         fade_out_start = max(0.0, safe_dur - fo)
         filters.append(f"afade=t=out:st={fade_out_start:.2f}:d={fo:.2f}")
 
-    out_dir = ringtones_dir(save_dir)
+    out_dir = ringtones_dir(save_dir, owner_id=owner_id)
     if title and artist:
         base_name = f"{artist} - {title} (铃声)"
     elif title:
@@ -193,9 +229,9 @@ def extract_waveform_peaks(source_path: Path, bars: int = 72) -> list[float]:
         return []
 
 
-def list_ringtones(save_dir: str | Path) -> list[dict[str, Any]]:
-    """列出已提取到本机电脑 Ringtones 目录的所有 `.m4r` 铃声。"""
-    folder = ringtones_dir(save_dir)
+def list_ringtones(save_dir: str | Path, owner_id: str = "") -> list[dict[str, Any]]:
+    """列出指定用户 Ringtones 目录的所有 `.m4r` 铃声。"""
+    folder = ringtones_dir(save_dir, owner_id=owner_id)
     files = sorted(
         (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".m4r"),
         key=lambda p: p.stat().st_mtime,
@@ -204,12 +240,12 @@ def list_ringtones(save_dir: str | Path) -> list[dict[str, Any]]:
     return [_ringtone_info(p) for p in files]
 
 
-def resolve_ringtone_file(save_dir: str | Path, filename: str) -> Path | None:
+def resolve_ringtone_file(save_dir: str | Path, filename: str, owner_id: str = "") -> Path | None:
     """安全解析铃声文件路径，防止目录穿越。"""
     clean = Path(filename).name
     if not clean or clean != filename or not clean.lower().endswith(".m4r"):
         return None
-    folder = ringtones_dir(save_dir).resolve()
+    folder = ringtones_dir(save_dir, owner_id=owner_id).resolve()
     target = (folder / clean).resolve()
     if target.parent != folder or not target.is_file():
         return None

@@ -1,12 +1,13 @@
-"""下载队列：解析直链 → 流式下载 → 打标/歌词 → 写入曲库。
+"""下载队列：解析直链 → 流式下载 → 打标/歌词 → 写入曲库（按用户隔离）。
 
-同一个进程里最多跑 N 个任务（默认 2），所有进度通过内存事件推给前端 SSE。
+同一个进程里最多跑 N 个任务（默认 2），所有进度通过内存事件推给对应用户的前端 SSE。
 下载先写 `.part`，完整校验后才改名，避免半截文件混进曲库。
 """
 
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 import uuid
 from collections.abc import Iterable
@@ -16,7 +17,7 @@ from typing import Any
 
 import httpx
 
-from .config import DOWNLOAD_CHUNK, MUSIC_DIR, ensure_dirs
+from .config import DOWNLOAD_CHUNK, MUSIC_DIR
 from .cover import resolve_cover, save_cover
 from .http import FetchError, make_client, sniff_ext
 from .library import Library
@@ -28,6 +29,7 @@ from .search import SearchService
 from .sources import get_source
 from .tagging import embed_metadata, read_duration, save_lrc
 from .textutils import track_filename, unique_path
+
 
 class DownloadCancelled(Exception):
     """用户在下载过程中取消任务。"""
@@ -43,6 +45,11 @@ _STATUS_TEXT = {
     "failed": "失败",
     "canceled": "已取消",
 }
+
+
+def sanitize_owner_dir(owner_id: str) -> str:
+    clean = re.sub(r"[^a-zA-Z0-9_-]+", "_", (owner_id or "").strip())
+    return clean.strip("_")[:48]
 
 
 def _suspicious_payload(content_type: str, head: bytes) -> bool:
@@ -65,11 +72,13 @@ def _discard(path: Path) -> None:
     except OSError:
         pass
 
+
 @dataclass
 class DownloadJob:
     track: Track
     quality_pref: str = "lossless"
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+    owner_id: str = ""
     status: str = "queued"
     bytes_done: int = 0
     bytes_total: int = 0
@@ -91,13 +100,19 @@ class DownloadJob:
         return self.status in _ACTIVE_STATES
 
     def to_dict(self) -> dict[str, Any]:
-        percent = (
-            round(self.bytes_done / self.bytes_total * 100, 1)
-            if self.bytes_total
-            else 0
-        )
+        if self.status == "done":
+            percent = 100.0
+        elif self.status == "tagging":
+            percent = 99.0
+        elif self.bytes_total:
+            percent = round(self.bytes_done / self.bytes_total * 100, 1)
+        elif self.status == "resolving":
+            percent = 5.0
+        else:
+            percent = 0.0
         return {
             "id": self.id,
+            "owner_id": self.owner_id,
             "track": self.track.to_dict(),
             "quality_pref": self.quality_pref,
             "status": self.status,
@@ -157,12 +172,17 @@ class DownloadManager:
         tracks: Iterable[Track],
         quality_pref: str = "lossless",
         playlist_id: int | None = None,
+        owner_id: str = "",
     ) -> list[dict]:
         quality_pref = quality_pref if quality_pref in {"lossless", "best", "standard"} else "lossless"
         created: list[DownloadJob] = []
         for track in tracks:
             existing = next(
-                (job for job in self.jobs.values() if job.track.uid == track.uid and job.active),
+                (
+                    job
+                    for job in self.jobs.values()
+                    if job.track.uid == track.uid and job.owner_id == owner_id and job.active
+                ),
                 None,
             )
             if existing:
@@ -170,28 +190,76 @@ class DownloadManager:
                     existing.playlist_id = playlist_id
                 created.append(existing)
                 continue
-            job = DownloadJob(track=track, quality_pref=quality_pref, playlist_id=playlist_id)
+            job = DownloadJob(
+                track=track,
+                quality_pref=quality_pref,
+                playlist_id=playlist_id,
+                owner_id=owner_id,
+            )
             self.jobs[job.id] = job
             self.queue.put_nowait(job)
             created.append(job)
-            self._emit({"type": "job", "job": job.to_dict()})
+            self._emit({"type": "job", "owner_id": job.owner_id, "job": job.to_dict()})
         return [job.to_dict() for job in created]
 
-    def cancel(self, job_id: str) -> bool:
+    def cancel(self, job_id: str, owner_id: str | None = None) -> bool:
         job = self.jobs.get(job_id)
         if not job or not job.active:
+            return False
+        if owner_id is not None and job.owner_id != owner_id:
             return False
         job.cancel_event.set()
         if job.status == "queued":
             job.status = "canceled"
             job.finished_at = time.time()
-            self._emit({"type": "job", "job": job.to_dict()})
+            self._emit({"type": "job", "owner_id": job.owner_id, "job": job.to_dict()})
         return True
 
-    def snapshot(self) -> dict[str, Any]:
+    def delete_record(self, job_id: str, owner_id: str | None = None) -> bool:
+        """删除一条非进行中的下载历史记录。"""
+        job = self.jobs.get(job_id)
+        if not job or job.active:
+            return False
+        if owner_id is not None and job.owner_id != owner_id:
+            return False
+        del self.jobs[job_id]
+        self._emit({"type": "job_deleted", "owner_id": job.owner_id, "job_id": job_id})
+        return True
+
+    def clear_recent(self, owner_id: str | None = None) -> int:
+        """清空指定用户的全部已完成/失败/已取消下载记录。"""
+        to_remove = [
+            jid
+            for jid, job in self.jobs.items()
+            if (not job.active) and (owner_id is None or job.owner_id == owner_id)
+        ]
+        for jid in to_remove:
+            del self.jobs[jid]
+        if to_remove:
+            self._emit({"type": "history_cleared", "owner_id": owner_id or ""})
+        return len(to_remove)
+
+    def purge_owner(self, owner_id: str) -> None:
+        """管理员删除用户时，取消并移除该用户的全部内存下载记录。"""
+        for jid, job in list(self.jobs.items()):
+            if job.owner_id == owner_id:
+                job.cancel_event.set()
+                del self.jobs[jid]
+
+    def migrate_owner(self, old_owner_id: str, new_owner_id: str) -> None:
+        """访客注册/登录时，将其进行中或历史下载任务归属迁移到新账号。"""
+        if not old_owner_id or not new_owner_id or old_owner_id == new_owner_id:
+            return
+        for job in self.jobs.values():
+            if job.owner_id == old_owner_id:
+                job.owner_id = new_owner_id
+
+    def snapshot(self, owner_id: str | None = None) -> dict[str, Any]:
         jobs = sorted(self.jobs.values(), key=lambda job: job.created_at, reverse=True)
+        if owner_id is not None:
+            jobs = [job for job in jobs if job.owner_id == owner_id]
         active = [job.to_dict() for job in jobs if job.active]
-        recent = [job.to_dict() for job in jobs if not job.active][:30]
+        recent = [job.to_dict() for job in jobs if not job.active][:50]
         return {"active": active, "recent": recent, "concurrency": self.concurrency}
 
     def subscribe(self) -> asyncio.Queue[dict]:
@@ -218,7 +286,7 @@ class DownloadManager:
                 if job.cancel_event.is_set():
                     job.status = "canceled"
                     job.finished_at = time.time()
-                    self._emit({"type": "job", "job": job.to_dict()})
+                    self._emit({"type": "job", "owner_id": job.owner_id, "job": job.to_dict()})
                     continue
                 await self._process(job)
             except asyncio.CancelledError:
@@ -232,7 +300,7 @@ class DownloadManager:
         assert self._client is not None
         job.status = "resolving"
         job.started_at = time.time()
-        self._emit({"type": "job", "job": job.to_dict()})
+        self._emit({"type": "job", "owner_id": job.owner_id, "job": job.to_dict()})
 
         source = get_source(job.track.source)
         prefer_lossless = job.quality_pref != "standard"
@@ -259,9 +327,11 @@ class DownloadManager:
         job.provider = target.provider
         job.bytes_total = target.size
         job.status = "downloading"
-        self._emit({"type": "job", "job": job.to_dict()})
+        self._emit({"type": "job", "owner_id": job.owner_id, "job": job.to_dict()})
 
-        save_dir = Path(self.library.settings().get("save_dir") or MUSIC_DIR).expanduser()
+        base_dir = Path(self.library.settings().get("save_dir") or MUSIC_DIR).expanduser()
+        safe_owner = sanitize_owner_dir(job.owner_id)
+        save_dir = (base_dir / "users" / safe_owner) if safe_owner else base_dir
         save_dir.mkdir(parents=True, exist_ok=True)
         filename = track_filename(job.track.artists, job.track.title, target.ext)
         final_path = unique_path(save_dir, filename)
@@ -313,7 +383,7 @@ class DownloadManager:
         job.status = "tagging"
         job.bytes_done = size
         job.bytes_total = size
-        self._emit({"type": "job", "job": job.to_dict()})
+        self._emit({"type": "job", "owner_id": job.owner_id, "job": job.to_dict()})
 
         cover, _ = await resolve_cover(self._client, job.track)
         lyric_payload = {"lrc": "", "translated": False}
@@ -345,10 +415,15 @@ class DownloadManager:
             cover_url=job.track.cover_url,
             provider=target.provider,
             lyrics=bool(lrc.strip()),
+            owner_id=job.owner_id,
         )
         if job.playlist_id and item.get("id"):
             try:
-                self.library.add_playlist_items(job.playlist_id, [int(item["id"])])
+                self.library.add_playlist_items(
+                    job.playlist_id,
+                    [int(item["id"])],
+                    owner_id=job.owner_id or None,
+                )
             except Exception:
                 pass
         current_settings = self.library.settings()
@@ -372,8 +447,8 @@ class DownloadManager:
         job.status = "done"
         job.finished_at = time.time()
         job.speed = 0.0
-        self._emit({"type": "job", "job": job.to_dict()})
-        self._emit({"type": "library", "item": item})
+        self._emit({"type": "job", "owner_id": job.owner_id, "job": job.to_dict()})
+        self._emit({"type": "library", "owner_id": job.owner_id, "item": item})
 
     async def _stream_to_file(
         self, job: DownloadJob, target: AudioTarget, part_path: Path
@@ -408,9 +483,7 @@ class DownloadManager:
                             detected = sniff_ext(head)
                             if detected and target.ext == "mp3":
                                 target.ext = detected
-                            if not detected and (
-                                _suspicious_payload(content_type, head)
-                            ):
+                            if not detected and (_suspicious_payload(content_type, head)):
                                 raise FetchError("下载到的内容不是音频（解析地址已失效）")
                     handle.write(chunk)
                     written += len(chunk)
@@ -422,9 +495,9 @@ class DownloadManager:
                         elapsed = speed_window[-1][0] - speed_window[0][0]
                         if elapsed > 0.2:
                             job.speed = (speed_window[-1][1] - speed_window[0][1]) / elapsed
-                    if now - last_emit >= 0.35:
+                    if now - last_emit >= 0.25:
                         last_emit = now
-                        self._emit({"type": "job", "job": job.to_dict()})
+                        self._emit({"type": "job", "owner_id": job.owner_id, "job": job.to_dict()})
             if written < 32 * 1024:
                 raise FetchError("文件太小，可能只拿到了试听片段或错误页")
             return written
@@ -436,10 +509,10 @@ class DownloadManager:
         job.error = message
         job.finished_at = time.time()
         job.speed = 0.0
-        self._emit({"type": "job", "job": job.to_dict()})
+        self._emit({"type": "job", "owner_id": job.owner_id, "job": job.to_dict()})
 
     def _cancel(self, job: DownloadJob) -> None:
         job.status = "canceled"
         job.finished_at = time.time()
         job.speed = 0.0
-        self._emit({"type": "job", "job": job.to_dict()})
+        self._emit({"type": "job", "owner_id": job.owner_id, "job": job.to_dict()})

@@ -64,6 +64,15 @@ const state = {
   itunesStatus: null,
   network: null,
 
+  // 多用户与管理员状态
+  user: null,
+  isGuest: true,
+  isAdmin: false,
+  adminUsers: [],
+  libraryUids: new Set(),
+  eventSource: null,
+  autoPlayUidOnDownload: null,
+
   // 播放引擎状态
   player: {
     queue: [],
@@ -519,7 +528,14 @@ async function refreshAllData() {
       api("/api/dashboard"),
       api("/api/library?limit=500"),
     ]);
+    state.user = dash.user || null;
+    state.isGuest = dash.is_guest !== undefined ? Boolean(dash.is_guest) : !state.user;
+    state.isAdmin = Boolean(dash.is_admin);
     state.library = libPayload.items || [];
+    state.libraryUids = new Set([
+      ...(dash.library_uids || []),
+      ...state.library.map((i) => i.uid).filter(Boolean),
+    ]);
     state.libraryStats = dash.stats || libPayload.stats || state.libraryStats;
     state.playlists = dash.playlists || [];
     state.itunesStatus = dash.itunes || state.itunesStatus;
@@ -529,16 +545,653 @@ async function refreshAllData() {
       state.queue = dash.downloads;
       renderQueue();
     }
+    renderAccountUI();
     renderHome();
     renderLibrary();
     renderPlaylists();
     renderSidebarPlaylists();
     renderNetworkAndItunesSettings();
+    if (state.view === "search" && state.order.length) {
+      syncAllDownloadRings();
+    }
+    if (state.isAdmin) {
+      loadAdminUsers();
+    }
     if (state.activePlaylistId !== null) {
       await openPlaylistDetail(state.activePlaylistId, false);
     }
   } catch (err) {
     toast("数据加载失败", err.message, "error");
+  }
+}
+
+/* ---------- 多用户账号、试用无缝升级与主管理员 (ipan) ---------- */
+
+function renderAccountUI() {
+  const pill = $("#homeAccountBtn");
+  const avatar = $("#homeAccountAvatar");
+  const nameEl = $("#homeAccountName");
+  const sbLabel = $("#sidebarAccountLabel");
+  const setTitle = $("#settingsAccountTitle");
+  const setSub = $("#settingsAccountSub");
+  const setAct = $("#settingsAccountAction");
+  const logoutBtn = $("#settingsLogoutBtn");
+  const adminGroup = $("#adminUsersGroup");
+
+  if (state.user) {
+    const uname = state.user.username;
+    const initial = uname.slice(0, 1).toUpperCase();
+    if (pill) pill.classList.add("is-logged-in");
+    if (avatar) avatar.textContent = initial;
+    if (nameEl) nameEl.textContent = state.isAdmin ? `${uname} · 管` : uname;
+    if (sbLabel) sbLabel.textContent = state.isAdmin ? `${uname}（管理员）` : uname;
+    if (setTitle) setTitle.textContent = state.isAdmin ? `${uname} · 主管理员` : uname;
+    if (setSub) setSub.textContent = "专属独立歌单与曲库已开启 · 更新不丢失";
+    if (setAct) {
+      setAct.textContent = "已登录";
+      setAct.className = "status-tag is-ok";
+    }
+    if (logoutBtn) logoutBtn.hidden = false;
+    if (adminGroup) adminGroup.hidden = !state.isAdmin;
+  } else {
+    if (pill) pill.classList.remove("is-logged-in");
+    if (avatar) avatar.replaceChildren(icon("user"));
+    if (nameEl) nameEl.textContent = "登录";
+    if (sbLabel) sbLabel.textContent = "登录 / 注册";
+    if (setTitle) setTitle.textContent = "访客试用模式";
+    if (setSub) setSub.textContent = "无需注册即可完整体验，喜欢后注册可保留全部数据";
+    if (setAct) {
+      setAct.textContent = "登录 / 注册";
+      setAct.className = "status-tag";
+    }
+    if (logoutBtn) logoutBtn.hidden = true;
+    if (adminGroup) adminGroup.hidden = true;
+  }
+}
+
+function openAuthModal(initialTab = "login") {
+  if (state.user) {
+    const body = el(
+      "div",
+      {},
+      el(
+        "div",
+        { class: "auth-hint-card" },
+        el("strong", {
+          style: "display:block;font-size:15px;margin-bottom:4px",
+          text: state.isAdmin ? `${state.user.username}（主管理员）` : state.user.username,
+        }),
+        el("span", {
+          text: `独立曲库 ${state.libraryStats.count || 0} 首 · 歌单 ${state.libraryStats.playlists_count || 0} 个 · 升级更新数据自动保留`,
+        })
+      ),
+      el(
+        "div",
+        { class: "action-sheet-list" },
+        state.isAdmin
+          ? actionItem("shield", "管理全部用户", "查看并删除其他注册用户", () => {
+              closeModal();
+              switchView("settings");
+              setTimeout(() => $("#adminUsersGroup")?.scrollIntoView({ behavior: "smooth" }), 80);
+            }, "is-accent")
+          : null,
+        actionItem("user", "切换其他账号", "退出当前账号并登录另一个用户", async () => {
+          await logoutAccount(false);
+          openAuthModal("login");
+        }),
+        actionItem("close", "退出登录（回到试用模式）", "退出后你的歌单和歌曲仍安全保存在云端", async () => {
+          closeModal();
+          await logoutAccount(true);
+        }, "is-danger")
+      )
+    );
+    openModal(
+      "我的账号",
+      body,
+      el("button", { class: "btn-apple-primary", type: "button", text: "完成", onClick: closeModal })
+    );
+    return;
+  }
+
+  let mode = initialTab === "register" ? "register" : "login";
+  const tabLogin = el("button", { type: "button", class: "auth-tab-btn", text: "登录" });
+  const tabReg = el("button", { type: "button", class: "auth-tab-btn", text: "注册新账号" });
+  const hintBox = el("div", { class: "auth-hint-card" });
+  const userInput = el("input", {
+    class: "ios-input",
+    type: "text",
+    placeholder: "输入用户名（2-32位）",
+    autocomplete: "username",
+    maxlength: "32",
+  });
+  const passInput = el("input", {
+    class: "ios-input",
+    type: "password",
+    placeholder: "输入密码（至少4位）",
+    autocomplete: "current-password",
+    maxlength: "128",
+  });
+  const errEl = el("p", { style: "margin:4px 0 0;font-size:12.5px;color:var(--danger);font-weight:600", hidden: true });
+  const submitBtn = el("button", { class: "btn-apple-primary full-width", type: "submit", text: "登录" });
+
+  const syncMode = () => {
+    tabLogin.classList.toggle("is-active", mode === "login");
+    tabReg.classList.toggle("is-active", mode === "register");
+    errEl.hidden = true;
+    if (mode === "register") {
+      hintBox.textContent = "注册后拥有专属曲库与歌单，彼此隔离不串数据；试用期间下载的歌曲和新建歌单会自动并入新账号。";
+      passInput.autocomplete = "new-password";
+      submitBtn.textContent = "注册并同步当前数据";
+    } else {
+      hintBox.textContent = "登录后自动恢复你的专属歌单与已下载歌曲，每次工作台更新均不受影响。";
+      passInput.autocomplete = "current-password";
+      submitBtn.textContent = "登录 CloudMusic";
+    }
+  };
+
+  tabLogin.addEventListener("click", () => { mode = "login"; syncMode(); userInput.focus(); });
+  tabReg.addEventListener("click", () => { mode = "register"; syncMode(); userInput.focus(); });
+  syncMode();
+
+  const form = el(
+    "form",
+    {},
+    el("div", { class: "auth-tabs" }, tabLogin, tabReg),
+    hintBox,
+    el("div", { class: "modal-field" }, el("label", { text: "用户名" }), userInput),
+    el("div", { class: "modal-field" }, el("label", { text: "密码" }), passInput),
+    errEl,
+    el("div", { style: "margin-top:14px" }, submitBtn)
+  );
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const username = userInput.value.trim();
+    const password = passInput.value;
+    if (!username || !password) {
+      errEl.textContent = "请输入用户名和密码";
+      errEl.hidden = false;
+      return;
+    }
+    errEl.hidden = true;
+    submitBtn.disabled = true;
+    submitBtn.textContent = mode === "register" ? "正在注册…" : "正在登录…";
+    try {
+      const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const res = await api(endpoint, {
+        method: "POST",
+        body: JSON.stringify({ username, password }),
+      });
+      state.user = res.user || null;
+      state.isGuest = !state.user;
+      state.isAdmin = Boolean(state.user?.is_admin);
+      state.activePlaylistId = null;
+      state.activePlaylistDetail = null;
+      closeModal();
+      connectEvents();
+      await refreshAllData();
+      const mig = res.migrated || {};
+      const movedCount = (mig.tracks || 0) + (mig.playlists || 0);
+      toast(
+        mode === "register" ? `欢迎加入，${state.user.username}` : `欢迎回来，${state.user.username}`,
+        movedCount > 0 ? `已自动同步试用期间的 ${mig.tracks || 0} 首歌曲与 ${mig.playlists || 0} 个歌单` : "专属曲库与歌单已就绪",
+        "success"
+      );
+    } catch (err) {
+      errEl.textContent = err.message || "操作失败";
+      errEl.hidden = false;
+    } finally {
+      submitBtn.disabled = false;
+      syncMode();
+    }
+  });
+
+  openModal("登录 / 注册", form);
+  setTimeout(() => userInput.focus(), 60);
+}
+
+async function logoutAccount(showToast = true) {
+  try {
+    await api("/api/auth/logout", { method: "POST" });
+  } catch {
+    /* ignore */
+  }
+  state.user = null;
+  state.isGuest = true;
+  state.isAdmin = false;
+  state.adminUsers = [];
+  state.activePlaylistId = null;
+  state.activePlaylistDetail = null;
+  $("#playlistDetailView").hidden = true;
+  $("#playlistsOverview").hidden = false;
+  connectEvents();
+  await refreshAllData();
+  if (showToast) toast("已退出登录", "当前处于访客试用模式");
+}
+
+async function loadAdminUsers() {
+  if (!state.isAdmin) return;
+  try {
+    const res = await api("/api/admin/users");
+    state.adminUsers = res.users || [];
+    renderAdminUsers();
+  } catch {
+    /* ignore */
+  }
+}
+
+function renderAdminUsers() {
+  const box = $("#adminUsersList");
+  if (!box) return;
+  box.replaceChildren();
+  if (!state.adminUsers.length) {
+    box.append(el("div", { class: "empty-box" }, el("p", { text: "暂无注册用户" })));
+    return;
+  }
+  for (const u of state.adminUsers) {
+    const row = el(
+      "div",
+      { class: "admin-user-row" },
+      el(
+        "div",
+        { class: "admin-user-meta" },
+        el("span", { class: "account-avatar", text: (u.username || "?").slice(0, 1).toUpperCase() }),
+        el(
+          "div",
+          { style: "min-width:0" },
+          el(
+            "strong",
+            {},
+            el("span", { text: u.username }),
+            u.is_admin ? el("span", { class: "admin-badge", text: "主管理员" }) : null
+          ),
+          el("small", { text: `${u.track_count} 首歌曲 · ${u.playlist_count} 个歌单 · ${fmtBytes(u.storage_size)}` })
+        )
+      ),
+      u.is_admin
+        ? el("span", { class: "status-tag is-ok", text: "受保护" })
+        : el("button", {
+            type: "button",
+            class: "btn-danger-sm",
+            text: "删除用户",
+            onClick: () => confirmDeleteAdminUser(u),
+          })
+    );
+    if (u.is_admin) {
+      box.append(row);
+    } else {
+      box.append(makeSwipeableRow(row, { label: "确认删除", onConfirm: () => deleteAdminUser(u) }));
+    }
+  }
+}
+
+function confirmDeleteAdminUser(u) {
+  openModal(
+    `删除用户「${u.username}」`,
+    el("p", {
+      style: "margin:0;font-size:14px;color:var(--text-secondary)",
+      text: `确定要永久删除用户「${u.username}」及其 ${u.track_count} 首歌曲与 ${u.playlist_count} 个歌单吗？此操作不可撤销。`,
+    }),
+    el("button", { class: "btn-apple-secondary", type: "button", text: "取消", onClick: closeModal }),
+    el("button", {
+      class: "btn-apple-primary",
+      type: "button",
+      style: "background:var(--danger)",
+      text: "确认删除",
+      onClick: async () => {
+        closeModal();
+        await deleteAdminUser(u);
+      },
+    })
+  );
+}
+
+async function deleteAdminUser(u) {
+  try {
+    await api(`/api/admin/users/${u.id}`, { method: "DELETE" });
+    toast("已删除用户", u.username, "success");
+    await loadAdminUsers();
+  } catch (err) {
+    toast("删除失败", err.message, "error");
+  }
+}
+
+/* ---------- iOS 原生左滑确认删除组件 ---------- */
+
+let activeSwipedWrap = null;
+
+function closeActiveSwipe(exceptWrap = null) {
+  if (activeSwipedWrap && activeSwipedWrap !== exceptWrap) {
+    const content = activeSwipedWrap.querySelector(".swipe-content");
+    if (content) content.style.transform = "translate3d(0,0,0)";
+    activeSwipedWrap.dataset.open = "0";
+    activeSwipedWrap = null;
+  }
+}
+
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (activeSwipedWrap && !activeSwipedWrap.contains(e.target)) {
+      closeActiveSwipe();
+    }
+  },
+  { passive: true }
+);
+
+function makeSwipeableRow(contentNode, { label = "确认删除", onConfirm }) {
+  const ACTION_W = 92;
+  const contentWrap = el("div", { class: "swipe-content" }, contentNode);
+  const delBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "swipe-delete-btn",
+      "aria-label": label,
+      onClick: async (e) => {
+        e.stopPropagation();
+        closeActiveSwipe();
+        if (typeof onConfirm === "function") await onConfirm();
+      },
+    },
+    icon("trash"),
+    el("span", { text: label })
+  );
+  const wrap = el(
+    "div",
+    { class: "swipe-wrap", dataset: { open: "0" } },
+    el("div", { class: "swipe-actions" }, delBtn),
+    contentWrap
+  );
+
+  let startX = 0;
+  let startY = 0;
+  let baseOffset = 0;
+  let currentX = 0;
+  let tracking = false;
+  let lockedAxis = null; // "x" | "y" | null
+  let suppressClick = false;
+
+  const setOffset = (px) => {
+    currentX = Math.min(0, Math.max(-ACTION_W - 14, px));
+    contentWrap.style.transform = `translate3d(${currentX}px, 0, 0)`;
+  };
+
+  const finishGesture = () => {
+    if (!tracking) return;
+    tracking = false;
+    wrap.classList.remove("is-dragging");
+    if (lockedAxis === "x") {
+      if (currentX < -ACTION_W * 0.42) {
+        closeActiveSwipe(wrap);
+        currentX = -ACTION_W;
+        contentWrap.style.transform = `translate3d(${currentX}px, 0, 0)`;
+        wrap.dataset.open = "1";
+        activeSwipedWrap = wrap;
+      } else {
+        currentX = 0;
+        contentWrap.style.transform = "translate3d(0, 0, 0)";
+        wrap.dataset.open = "0";
+        if (activeSwipedWrap === wrap) activeSwipedWrap = null;
+      }
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 120);
+    }
+    lockedAxis = null;
+  };
+
+  const onStart = (x, y) => {
+    startX = x;
+    startY = y;
+    baseOffset = wrap.dataset.open === "1" ? -ACTION_W : 0;
+    currentX = baseOffset;
+    tracking = true;
+    lockedAxis = null;
+  };
+
+  const onMove = (x, y, preventDefaultFn) => {
+    if (!tracking) return;
+    const dx = x - startX;
+    const dy = y - startY;
+    if (!lockedAxis) {
+      if (Math.hypot(dx, dy) < 8) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+        lockedAxis = "x";
+        closeActiveSwipe(wrap);
+        wrap.classList.add("is-dragging");
+      } else {
+        lockedAxis = "y";
+        tracking = false;
+        return;
+      }
+    }
+    if (lockedAxis === "x") {
+      if (preventDefaultFn) preventDefaultFn();
+      setOffset(baseOffset + dx);
+    }
+  };
+
+  // Touch events (iPhone / iPad / Android / 鸿蒙)
+  contentWrap.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length !== 1) return;
+      onStart(e.touches[0].clientX, e.touches[0].clientY);
+    },
+    { passive: true }
+  );
+  contentWrap.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!tracking || e.touches.length !== 1) return;
+      onMove(e.touches[0].clientX, e.touches[0].clientY, () => e.preventDefault());
+    },
+    { passive: false }
+  );
+  contentWrap.addEventListener("touchend", finishGesture);
+  contentWrap.addEventListener("touchcancel", finishGesture);
+
+  // Mouse drag support (Desktop)
+  contentWrap.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    onStart(e.clientX, e.clientY);
+    const onWinMove = (ev) => onMove(ev.clientX, ev.clientY, null);
+    const onWinUp = () => {
+      window.removeEventListener("mousemove", onWinMove);
+      window.removeEventListener("mouseup", onWinUp);
+      finishGesture();
+    };
+    window.addEventListener("mousemove", onWinMove);
+    window.addEventListener("mouseup", onWinUp);
+  });
+
+  contentWrap.addEventListener(
+    "click",
+    (e) => {
+      if (suppressClick) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (wrap.dataset.open === "1") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeActiveSwipe();
+      }
+    },
+    true
+  );
+
+  return wrap;
+}
+
+/* ---------- 玻璃光晕圆形下载进度按钮（无弹窗，百分比 → 红色对号） ---------- */
+
+const RING_RADIUS = 17;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+function getDownloadRingState(uid) {
+  if (!uid) return { phase: "idle", percent: 0 };
+  const activeJob = (state.queue.active || []).find((j) => j.track?.uid === uid);
+  if (activeJob) {
+    const pct = Math.max(0, Math.min(99, Math.round(Number(activeJob.percent) || 0)));
+    return { phase: "active", percent: pct, job: activeJob };
+  }
+  if (state.libraryUids.has(uid)) {
+    return { phase: "done", percent: 100 };
+  }
+  const recentJob = (state.queue.recent || []).find((j) => j.track?.uid === uid);
+  if (recentJob?.status === "done") {
+    return { phase: "done", percent: 100, job: recentJob };
+  }
+  if (recentJob?.status === "failed") {
+    return { phase: "failed", percent: 0, job: recentJob };
+  }
+  return { phase: "idle", percent: 0 };
+}
+
+function applyDownloadRingDOM(btn, ringState) {
+  btn.classList.remove("is-active", "is-done", "is-failed");
+  const bar = btn.querySelector(".dl-ring-bar");
+  const inner = btn.querySelector(".dl-ring-inner");
+  if (!bar || !inner) return;
+
+  if (ringState.phase === "active") {
+    btn.classList.add("is-active");
+    const visualPct = Math.max(4, ringState.percent);
+    const offset = RING_CIRCUMFERENCE * (1 - visualPct / 100);
+    bar.setAttribute("stroke-dashoffset", offset.toFixed(2));
+    inner.replaceChildren(el("span", { class: "dl-ring-pct", text: `${ringState.percent}%` }));
+    btn.title = `下载中 ${ringState.percent}%`;
+  } else if (ringState.phase === "done") {
+    btn.classList.add("is-done");
+    bar.setAttribute("stroke-dashoffset", "0");
+    inner.replaceChildren(el("span", { class: "dl-ring-check" }, icon("check")));
+    btn.title = "已下载到本地曲库";
+  } else if (ringState.phase === "failed") {
+    btn.classList.add("is-failed");
+    bar.setAttribute("stroke-dashoffset", RING_CIRCUMFERENCE.toFixed(2));
+    inner.replaceChildren(icon("download"));
+    btn.title = ringState.job?.error ? `重试下载：${ringState.job.error}` : "重试下载";
+  } else {
+    bar.setAttribute("stroke-dashoffset", RING_CIRCUMFERENCE.toFixed(2));
+    inner.replaceChildren(icon("download"));
+    btn.title = "下载到本地曲库";
+  }
+}
+
+function createDownloadRingButton(track, opts = {}) {
+  const uid = track.uid;
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("class", "dl-ring-svg");
+  svg.setAttribute("viewBox", "0 0 40 40");
+  svg.setAttribute("aria-hidden", "true");
+
+  const trackCircle = document.createElementNS(svgNS, "circle");
+  trackCircle.setAttribute("class", "dl-ring-track");
+  trackCircle.setAttribute("cx", "20");
+  trackCircle.setAttribute("cy", "20");
+  trackCircle.setAttribute("r", String(RING_RADIUS));
+
+  const barCircle = document.createElementNS(svgNS, "circle");
+  barCircle.setAttribute("class", "dl-ring-bar");
+  barCircle.setAttribute("cx", "20");
+  barCircle.setAttribute("cy", "20");
+  barCircle.setAttribute("r", String(RING_RADIUS));
+  barCircle.setAttribute("stroke-dasharray", RING_CIRCUMFERENCE.toFixed(2));
+  barCircle.setAttribute("stroke-dashoffset", RING_CIRCUMFERENCE.toFixed(2));
+
+  svg.append(trackCircle, barCircle);
+
+  const inner = el("span", { class: "dl-ring-inner" });
+  const btn = el(
+    "button",
+    {
+      type: "button",
+      class: "dl-ring-btn",
+      dataset: { dlUid: uid },
+      "aria-label": `下载 ${track.title || "歌曲"}`,
+      onClick: (e) => {
+        e.stopPropagation();
+        const curState = getDownloadRingState(uid);
+        if (curState.phase === "done") {
+          const localItem = state.library.find((i) => i.uid === uid);
+          if (localItem) {
+            playLibraryList([localItem], 0, false);
+          }
+          return;
+        }
+        if (curState.phase === "active") return;
+        if (opts.autoPlayOnDone) {
+          state.autoPlayUidOnDownload = uid;
+        }
+        // 立即切换为玻璃光晕 0% 进度环，无任何提示框打扰
+        applyDownloadRingDOM(btn, { phase: "active", percent: 0 });
+        enqueueTracks([track]);
+      },
+    },
+    svg,
+    inner
+  );
+
+  applyDownloadRingDOM(btn, getDownloadRingState(uid));
+  return btn;
+}
+
+function updateDownloadRingsForUid(uid) {
+  if (!uid) return;
+  const ringState = getDownloadRingState(uid);
+  $$(".dl-ring-btn").forEach((btn) => {
+    if (btn.dataset.dlUid === uid) {
+      applyDownloadRingDOM(btn, ringState);
+    }
+  });
+}
+
+function syncAllDownloadRings() {
+  $$(".dl-ring-btn").forEach((btn) => {
+    if (btn.dataset.dlUid) {
+      applyDownloadRingDOM(btn, getDownloadRingState(btn.dataset.dlUid));
+    }
+  });
+}
+
+/* ---------- 优雅的「下载到本地试听」液态玻璃光晕提示卡 ---------- */
+
+function showPreviewFallbackBanner(entry) {
+  const banner = $("#previewFallbackBanner");
+  if (!banner || !entry) return;
+  const trackObj = entry.raw || entry;
+  const dlRing = createDownloadRingButton(trackObj, { autoPlayOnDone: true });
+  const closeBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "icon-circle-sm",
+      "aria-label": "关闭提示",
+      onClick: hidePreviewFallbackBanner,
+    },
+    icon("close")
+  );
+  banner.replaceChildren(
+    el("span", { class: "pfb-orb" }, icon("download")),
+    el(
+      "div",
+      { class: "pfb-copy" },
+      el("span", { class: "pfb-title", text: "下载到本地试听" }),
+      el("span", { class: "pfb-sub", text: `《${entry.title}》点右侧一键无损缓存并播放` })
+    ),
+    el("div", { class: "pfb-actions" }, dlRing, closeBtn)
+  );
+  banner.hidden = false;
+}
+
+function hidePreviewFallbackBanner() {
+  const banner = $("#previewFallbackBanner");
+  if (banner) {
+    banner.hidden = true;
+    banner.replaceChildren();
   }
 }
 
@@ -654,12 +1307,20 @@ function bindEvents() {
   $("#openPwaGuideBtn").addEventListener("click", openIphoneGuideModal);
   $("#settingsPwaBtn").addEventListener("click", openIphoneGuideModal);
 
-  // 下载队列抽屉
+  // 账号注册登录 & 管理员用户刷新
+  $("#homeAccountBtn")?.addEventListener("click", () => openAuthModal("login"));
+  $("#sidebarAccountBtn")?.addEventListener("click", () => openAuthModal("login"));
+  $("#settingsAccountBtn")?.addEventListener("click", () => openAuthModal("login"));
+  $("#settingsLogoutBtn")?.addEventListener("click", () => logoutAccount(true));
+  $("#adminRefreshUsersBtn")?.addEventListener("click", loadAdminUsers);
+
+  // 下载队列抽屉与记录清空
   $("#homeQueueBtn").addEventListener("click", openQueueSheet);
   $("#searchQueueBtn").addEventListener("click", openQueueSheet);
   $("#sidebarQueueBtn").addEventListener("click", openQueueSheet);
   $("#closeQueue").addEventListener("click", closeQueueSheet);
   $("#scrim").addEventListener("click", closeQueueSheet);
+  $("#clearQueueHistoryBtn")?.addEventListener("click", clearDownloadHistory);
 
   // 搜索交互
   $("#searchForm").addEventListener("submit", (e) => {
@@ -756,6 +1417,11 @@ function bindEvents() {
   // 播放器控制
   $("#miniOpenFull").addEventListener("click", openNowPlaying);
   $("#npCloseBtn").addEventListener("click", closeNowPlaying);
+  $("#npBackHomeBtn")?.addEventListener("click", () => {
+    closeNowPlaying();
+    hidePreviewFallbackBanner();
+    switchView("home");
+  });
   $("#miniPlayBtn").addEventListener("click", togglePlayback);
   $("#npPlayBtn").addEventListener("click", togglePlayback);
   $("#miniNextBtn").addEventListener("click", () => playNext(true));
@@ -774,7 +1440,7 @@ function bindEvents() {
   $("#npExportBtn").addEventListener("click", () => {
     const cur = state.player.current;
     if (cur?.kind === "library") exportTrackToIphoneFiles(cur);
-    else toast("提示", "在线试听曲目请先下载，下载后即可导出到 iPhone 文件。");
+    else toast("提示", "在线试听曲目请先下载，下载后即可导出到文件。");
   });
   $("#npMoreBtn").addEventListener("click", () => {
     const cur = state.player.current;
@@ -784,7 +1450,7 @@ function bindEvents() {
       openModal(cur.title, el("div", { class: "action-sheet-list" },
         actionItem("download", "下载到本地曲库", "无损优先，自动写入封面与歌词", () => {
           closeModal();
-          enqueueTracks([cur]);
+          enqueueTracks([cur.raw || cur]);
         })
       ));
     }
@@ -810,6 +1476,7 @@ function bindEvents() {
   audio.addEventListener("timeupdate", updatePlayerTimeUI);
   audio.addEventListener("loadedmetadata", updatePlayerTimeUI);
   audio.addEventListener("play", () => {
+    hidePreviewFallbackBanner();
     document.body.classList.add("is-playing");
     syncPlayPauseIcons(true);
     if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
@@ -823,8 +1490,12 @@ function bindEvents() {
     handleTrackEnded();
   });
   audio.addEventListener("error", () => {
-    if (state.player.current) {
-      toast("播放受限", "该音源流不可用，建议下载到本地后无损播放。", "error");
+    const cur = state.player.current;
+    if (!cur) return;
+    if (cur.kind === "preview") {
+      showPreviewFallbackBanner(cur);
+    } else {
+      toast("音频暂不可播放", "请检查本地文件是否存在");
     }
   });
 
@@ -1311,17 +1982,7 @@ function renderSearchResults() {
       el(
         "div",
         { class: "track-actions" },
-        el(
-          "button",
-          {
-            type: "button",
-            class: `row-icon-btn${activeJob ? " is-accent" : ""}`,
-            title: activeJob ? `${activeJob.status_text} ${activeJob.percent}%` : "下载到本地曲库",
-            "aria-label": `下载 ${track.title}`,
-            onClick: () => enqueueTracks([track]),
-          },
-          icon(activeJob ? "check" : "download")
-        )
+        createDownloadRingButton(track)
       )
     );
     frag.append(row);
@@ -1363,6 +2024,8 @@ function renderLibrary() {
   const box = $("#libraryList");
   box.replaceChildren();
   const items = filteredLibrary();
+  const hint = $("#librarySwipeHint");
+  if (hint) hint.hidden = !items.length;
 
   if (!items.length) {
     box.append(
@@ -1394,7 +2057,7 @@ function renderLibraryTrackRow(item, listContext, idx, playlistId = null) {
     ["flac", "wav", "aiff"].includes((item.ext || "").toLowerCase());
   const checked = state.selectedLibrary.has(item.id);
 
-  return el(
+  const row = el(
     "div",
     { class: `track-item${isPlaying ? " is-playing" : ""}` },
     state.librarySelectMode && playlistId === null
@@ -1468,6 +2131,23 @@ function renderLibraryTrackRow(item, listContext, idx, playlistId = null) {
       )
     )
   );
+
+  if (playlistId === "favorites") {
+    return makeSwipeableRow(row, {
+      label: "取消喜欢",
+      onConfirm: () => toggleFavorite(item.id),
+    });
+  }
+  if (typeof playlistId === "number") {
+    return makeSwipeableRow(row, {
+      label: "移出歌单",
+      onConfirm: () => removeTrackFromPlaylist(playlistId, item.id),
+    });
+  }
+  return makeSwipeableRow(row, {
+    label: "确认删除",
+    onConfirm: () => deleteLibraryItem(item.id),
+  });
 }
 
 async function toggleFavorite(itemId) {
@@ -1740,18 +2420,112 @@ function makePlaylistCard(pl, compact = false) {
 }
 
 function renderPlaylists() {
-  const grid = $("#playlistGrid");
-  grid.replaceChildren();
-  grid.append(
-    makePlaylistCard({
-      id: "favorites",
-      name: "我喜欢的音乐",
-      track_count: state.libraryStats.favorites_count || 0,
-      cover_style: "rose",
-    })
+  const container = $("#playlistGrid");
+  container.replaceChildren();
+
+  const favCount = state.libraryStats.favorites_count || 0;
+  container.append(
+    el(
+      "button",
+      {
+        type: "button",
+        class: "playlist-fav-hero",
+        onClick: () => {
+          switchView("playlists");
+          openPlaylistDetail("favorites");
+        },
+      },
+      el("div", { class: "playlist-fav-art" }, buildPlaylistCoverNode({ id: "favorites", cover_style: "rose" })),
+      el(
+        "div",
+        { class: "track-info" },
+        el("span", { class: "track-title", style: "font-size:16.5px;font-weight:700", text: "我喜欢的音乐" }),
+        el("span", { class: "track-sub", text: `${favCount} 首收藏曲目` })
+      ),
+      icon("chevron-right", "chevron")
+    )
   );
+
+  const hint = $("#playlistsSwipeHint");
+  if (!state.playlists.length) {
+    if (hint) hint.hidden = true;
+    container.append(
+      el(
+        "div",
+        { class: "track-list-card" },
+        el(
+          "div",
+          { class: "empty-box" },
+          icon("playlists"),
+          el("strong", { text: "还没有自建歌单" }),
+          el("p", { text: "点右上角「+」即可创建你的专属歌单，支持向左滑删除。" }),
+          el("button", { class: "btn-apple-sm", type: "button", text: "新建歌单", onClick: () => openCreatePlaylistModal() })
+        )
+      )
+    );
+    return;
+  }
+
+  if (hint) hint.hidden = false;
+  const listCard = el("div", { class: "track-list-card" });
   for (const pl of state.playlists) {
-    grid.append(makePlaylistCard(pl));
+    const row = el(
+      "div",
+      { class: "track-item" },
+      el(
+        "button",
+        {
+          type: "button",
+          class: "playlist-row-art",
+          "aria-label": `打开歌单 ${pl.name}`,
+          onClick: () => {
+            switchView("playlists");
+            openPlaylistDetail(pl.id);
+          },
+        },
+        buildPlaylistCoverNode(pl)
+      ),
+      el(
+        "button",
+        {
+          type: "button",
+          class: "track-info",
+          onClick: () => {
+            switchView("playlists");
+            openPlaylistDetail(pl.id);
+          },
+        },
+        el("span", { class: "track-title", style: "font-weight:600", text: pl.name }),
+        el("span", {
+          class: "track-sub",
+          text: `${pl.track_count || 0} 首歌曲${pl.description ? ` · ${pl.description}` : ""}`,
+        })
+      ),
+      icon("chevron-right", "chevron")
+    );
+    listCard.append(
+      makeSwipeableRow(row, {
+        label: "确认删除",
+        onConfirm: () => deletePlaylistById(pl.id, pl.name),
+      })
+    );
+  }
+  container.append(listCard);
+}
+
+async function deletePlaylistById(playlistId, name = "") {
+  try {
+    await api(`/api/playlists/${playlistId}`, { method: "DELETE" });
+    if (state.activePlaylistId === playlistId) {
+      state.activePlaylistId = null;
+      state.activePlaylistDetail = null;
+      $("#playlistDetailView").hidden = true;
+      $("#playlistsOverview").hidden = false;
+    }
+    toast("已删除歌单", name, "success");
+    await refreshAllData();
+  } catch (err) {
+    toast("删除失败", err.message, "error");
   }
 }
 
@@ -2269,7 +3043,7 @@ function updateSelectionBar() {
   bar.hidden = true;
 }
 
-/* ---------- 下载队列与 SSE 实时事件 ---------- */
+/* ---------- 下载队列与 SSE 实时事件（零弹窗，圆形玻璃进度环实时驱动） ---------- */
 
 async function enqueueTracks(tracks, playlistId = null) {
   if (!tracks.length) return;
@@ -2282,44 +3056,97 @@ async function enqueueTracks(tracks, playlistId = null) {
         playlist_id: playlistId,
       }),
     });
-    toast("已加入下载队列", `共 ${res.count} 首 · 音质偏好 ${state.quality}`, "success");
+    for (const job of res.jobs || []) {
+      mergeQueueJob(job);
+      updateDownloadRingsForUid(job.track?.uid);
+    }
+    renderQueue();
   } catch (err) {
-    toast("入队失败", err.message, "error");
+    for (const t of tracks) updateDownloadRingsForUid(t.uid);
+    toast("下载未能启动", err.message, "error");
   }
 }
 
 function connectEvents() {
+  if (state.eventSource) {
+    try { state.eventSource.close(); } catch { /* ignore */ }
+    state.eventSource = null;
+  }
   const es = new EventSource("/api/events");
+  state.eventSource = es;
   es.onmessage = (e) => {
     let ev;
     try { ev = JSON.parse(e.data); } catch { return; }
     if (ev.type === "snapshot") {
       state.queue = ev.data || { active: [], recent: [] };
       renderQueue();
+      syncAllDownloadRings();
     } else if (ev.type === "job") {
       mergeQueueJob(ev.job);
       renderQueue();
-      if (state.view === "search") renderSearchResults();
+      updateDownloadRingsForUid(ev.job?.track?.uid);
+    } else if (ev.type === "job_deleted") {
+      state.queue.recent = (state.queue.recent || []).filter((j) => j.id !== ev.job_id);
+      renderQueue();
+    } else if (ev.type === "history_cleared") {
+      state.queue.recent = [];
+      renderQueue();
     } else if (ev.type === "library") {
-      toast("下载完成", `${ev.item.artist_text} - ${ev.item.title}`, "success");
+      // 下载完成后绝不弹出提示框：直接点亮玻璃光晕圆环中的红色对号
+      if (ev.item?.uid) {
+        state.libraryUids.add(ev.item.uid);
+        updateDownloadRingsForUid(ev.item.uid);
+      }
+      const autoPlayMatch =
+        state.autoPlayUidOnDownload && ev.item?.uid === state.autoPlayUidOnDownload;
+      if (autoPlayMatch) {
+        state.autoPlayUidOnDownload = null;
+        hidePreviewFallbackBanner();
+        playLibraryList([ev.item], 0, false);
+      }
       refreshAllData();
     }
   };
   es.onerror = () => {
     es.close();
-    setTimeout(connectEvents, 3500);
+    if (state.eventSource === es) {
+      state.eventSource = null;
+      setTimeout(connectEvents, 3500);
+    }
   };
 }
 
 function mergeQueueJob(job) {
   if (!job) return;
-  state.queue.active = state.queue.active.filter((j) => j.id !== job.id);
-  state.queue.recent = state.queue.recent.filter((j) => j.id !== job.id);
+  state.queue.active = (state.queue.active || []).filter((j) => j.id !== job.id);
+  state.queue.recent = (state.queue.recent || []).filter((j) => j.id !== job.id);
   if (ACTIVE_STATES.has(job.status)) {
     state.queue.active.unshift(job);
   } else {
     state.queue.recent.unshift(job);
-    state.queue.recent = state.queue.recent.slice(0, 30);
+    state.queue.recent = state.queue.recent.slice(0, 50);
+  }
+}
+
+async function deleteDownloadHistory(jobId) {
+  try {
+    await api(`/api/downloads/history/${encodeURIComponent(jobId)}`, { method: "DELETE" });
+    state.queue.recent = (state.queue.recent || []).filter((j) => j.id !== jobId);
+    renderQueue();
+    syncAllDownloadRings();
+  } catch (err) {
+    toast("删除记录失败", err.message, "error");
+  }
+}
+
+async function clearDownloadHistory() {
+  try {
+    await api("/api/downloads/history", { method: "DELETE" });
+    state.queue.recent = [];
+    renderQueue();
+    syncAllDownloadRings();
+  } catch (err) {
+    toast("清空记录失败", err.message, "error");
   }
 }
 
@@ -2336,8 +3163,13 @@ function renderQueue() {
   $("#queueSummary").textContent = count
     ? `${count} 首进行中 · ${recent.length} 条记录`
     : recent.length
-      ? `最近完成 ${recent.length} 条`
+      ? `下载记录 ${recent.length} 条`
       : "当前没有任务";
+
+  const clearBtn = $("#clearQueueHistoryBtn");
+  if (clearBtn) clearBtn.hidden = recent.length === 0;
+  const qHint = $("#queueSwipeHint");
+  if (qHint) qHint.hidden = recent.length === 0;
 
   const activeBox = $("#queueActive");
   activeBox.replaceChildren();
@@ -2345,30 +3177,34 @@ function renderQueue() {
     activeBox.append(el("p", { style: "margin:4px 0;font-size:13px;color:var(--text-secondary)", text: "暂无进行中的下载" }));
   } else {
     for (const job of active) {
-      activeBox.append(
+      const card = el(
+        "div",
+        { class: "queue-card" },
         el(
           "div",
-          { class: "queue-card" },
-          el(
-            "div",
-            { class: "queue-card-top" },
-            el("strong", { text: `${job.track?.title || "曲目"} · ${job.track?.artist_text || ""}` }),
-            el("button", {
-              type: "button",
-              class: "text-link",
-              style: "font-size:12.5px",
-              text: "取消",
-              onClick: () => api(`/api/downloads/${job.id}`, { method: "DELETE" }).catch(() => {}),
-            })
-          ),
-          el("div", { class: "progress-bar" }, el("i", { style: `width:${job.percent || 4}%` })),
-          el(
-            "div",
-            { class: "queue-card-sub" },
-            el("span", { text: `${job.status_text} ${job.percent ? `${job.percent}%` : ""}` }),
-            el("span", { text: fmtSpeed(job.speed) })
-          )
+          { class: "queue-card-top" },
+          el("strong", { text: `${job.track?.title || "曲目"} · ${job.track?.artist_text || ""}` }),
+          el("button", {
+            type: "button",
+            class: "text-link",
+            style: "font-size:12.5px",
+            text: "取消",
+            onClick: () => api(`/api/downloads/${job.id}`, { method: "DELETE" }).catch(() => {}),
+          })
+        ),
+        el("div", { class: "progress-bar" }, el("i", { style: `width:${job.percent || 4}%` })),
+        el(
+          "div",
+          { class: "queue-card-sub" },
+          el("span", { text: `${job.status_text} ${Math.round(job.percent || 0)}%` }),
+          el("span", { text: fmtSpeed(job.speed) })
         )
+      );
+      activeBox.append(
+        makeSwipeableRow(card, {
+          label: "取消下载",
+          onConfirm: () => api(`/api/downloads/${job.id}`, { method: "DELETE" }).catch(() => {}),
+        })
       );
     }
   }
@@ -2376,28 +3212,32 @@ function renderQueue() {
   const recentBox = $("#queueRecent");
   recentBox.replaceChildren();
   if (!recent.length) {
-    recentBox.append(el("p", { style: "margin:4px 0;font-size:13px;color:var(--text-secondary)", text: "暂无历史记录" }));
+    recentBox.append(el("p", { style: "margin:4px 0;font-size:13px;color:var(--text-secondary)", text: "暂无下载记录" }));
   } else {
     for (const job of recent) {
-      recentBox.append(
+      const card = el(
+        "div",
+        { class: "queue-card" },
         el(
           "div",
-          { class: "queue-card" },
-          el(
-            "div",
-            { class: "queue-card-top" },
-            el("strong", { text: job.track?.title || "曲目" }),
-            el("span", {
-              class: `status-tag${job.status === "done" ? " is-ok" : ""}`,
-              text: job.status === "done" ? (job.quality_label || "已完成") : job.status_text,
-            })
-          ),
-          el(
-            "div",
-            { class: "queue-card-sub" },
-            el("span", { text: job.error || job.note || job.track?.artist_text || "" })
-          )
+          { class: "queue-card-top" },
+          el("strong", { text: job.track?.title || "曲目" }),
+          el("span", {
+            class: `status-tag${job.status === "done" ? " is-ok" : ""}`,
+            text: job.status === "done" ? (job.quality_label || "已完成") : job.status_text,
+          })
+        ),
+        el(
+          "div",
+          { class: "queue-card-sub" },
+          el("span", { text: job.error || job.note || job.track?.artist_text || "" })
         )
+      );
+      recentBox.append(
+        makeSwipeableRow(card, {
+          label: "确认删除",
+          onConfirm: () => deleteDownloadHistory(job.id),
+        })
       );
     }
   }
@@ -2556,6 +3396,7 @@ function playPreviewList(tracks, startIndex = 0) {
   if (!tracks || !tracks.length) return;
   state.player.queue = tracks.map((t) => toQueueEntry(t, "preview"));
   playQueueAt(startIndex);
+  openNowPlaying();
 }
 
 function insertPlayNext(entry) {
@@ -2577,6 +3418,7 @@ function clearPlayQueue() {
   state.player.queue = [];
   state.player.index = -1;
   state.player.current = null;
+  hidePreviewFallbackBanner();
   $("#miniPlayer").hidden = true;
   document.body.classList.remove("has-mini-player", "is-playing");
   closeNowPlaying();
@@ -2592,6 +3434,7 @@ function playQueueAt(index) {
   state.player.index = safeIdx;
   const entry = q[safeIdx];
   state.player.current = entry;
+  hidePreviewFallbackBanner();
 
   const audio = $("#audio");
   audio.src = entry.stream_url;
@@ -2705,6 +3548,17 @@ function renderPlayerMetadata() {
   $("#npLyricsTitle").textContent = cur.title;
   $("#npLyricsArtist").textContent = cur.artist_text;
   $("#npLyricsCover").replaceChildren(buildArtNode(cur.cover_url, "library", "style-rose"));
+
+  const dlSlot = $("#npDownloadSlot");
+  if (dlSlot) {
+    if (cur.kind === "preview") {
+      dlSlot.hidden = false;
+      dlSlot.replaceChildren(createDownloadRingButton(cur.raw || cur, { autoPlayOnDone: true }));
+    } else {
+      dlSlot.hidden = true;
+      dlSlot.replaceChildren();
+    }
+  }
 
   const backdrop = $("#npBackdrop");
   backdrop.style.backgroundImage = cur.cover_url ? `url("${cur.cover_url}")` : "none";

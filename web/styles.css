@@ -20,20 +20,26 @@
   --text-secondary: rgba(60, 60, 67, 0.6);
   --text-tertiary: rgba(60, 60, 67, 0.35);
 
-  /* 默认五色变量（赤 · 火） */
+  /* 默认五色变量（赤 · 火 · 液态玻璃光晕渐变） */
   --accent: #e63946;
   --accent-hover: #cf2a38;
-  --accent-soft: rgba(230, 57, 70, 0.12);
+  --accent-2: #ff7b6b;
+  --accent-grad: linear-gradient(135deg, #ff5e7e 0%, #e63946 52%, #ff8566 100%);
+  --accent-soft: rgba(230, 57, 70, 0.13);
+  --accent-glow: rgba(230, 57, 70, 0.34);
   --accent-contrast: #ffffff;
-  --aura-1: rgba(230, 57, 70, 0.18);
-  --aura-2: rgba(255, 138, 115, 0.13);
+  --glass-grad: linear-gradient(155deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 245, 246, 0.72) 100%);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 8px 28px rgba(230, 57, 70, 0.08);
+  --aura-1: rgba(230, 57, 70, 0.24);
+  --aura-2: rgba(255, 138, 115, 0.2);
+  --aura-3: rgba(255, 92, 138, 0.14);
 
   --green: #34c759;
   --danger: #ff3b30;
 
-  --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.045);
-  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.1);
-  --shadow-lg: 0 20px 54px rgba(0, 0, 0, 0.18);
+  --shadow-sm: 0 4px 16px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 12px 34px rgba(15, 23, 42, 0.11);
+  --shadow-lg: 0 22px 58px rgba(15, 23, 42, 0.2);
 
   --radius-sm: 10px;
   --radius-md: 15px;
@@ -59,156 +65,220 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #000000;
-    --bg-elevated: rgba(28, 28, 30, 0.86);
+    --bg-elevated: rgba(28, 28, 32, 0.72);
     --bg-solid: #1c1c1e;
     --bg-secondary: #2c2c2e;
     --bg-fill: rgba(120, 120, 128, 0.22);
     --bg-fill-strong: rgba(120, 120, 128, 0.34);
-    --glass: rgba(22, 22, 24, 0.78);
-    --glass-strong: rgba(30, 30, 34, 0.86);
-    --glass-border: rgba(255, 255, 255, 0.09);
+    --glass: rgba(20, 20, 24, 0.74);
+    --glass-strong: rgba(28, 28, 34, 0.82);
+    --glass-border: rgba(255, 255, 255, 0.12);
+    --glass-grad: linear-gradient(155deg, rgba(44, 44, 52, 0.68) 0%, rgba(22, 22, 26, 0.78) 100%);
+    --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.45);
     --separator: rgba(84, 84, 88, 0.38);
 
     --text: #ffffff;
-    --text-secondary: rgba(235, 235, 245, 0.6);
-    --text-tertiary: rgba(235, 235, 245, 0.34);
+    --text-secondary: rgba(235, 235, 245, 0.62);
+    --text-tertiary: rgba(235, 235, 245, 0.36);
 
     --green: #30d158;
     --danger: #ff453a;
 
-    --shadow-sm: 0 2px 14px rgba(0, 0, 0, 0.4);
-    --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.56);
-    --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.78);
+    --shadow-sm: 0 4px 18px rgba(0, 0, 0, 0.44);
+    --shadow-md: 0 14px 38px rgba(0, 0, 0, 0.58);
+    --shadow-lg: 0 26px 64px rgba(0, 0, 0, 0.8);
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #000000;
-  --bg-elevated: rgba(28, 28, 30, 0.86);
+  --bg-elevated: rgba(28, 28, 32, 0.72);
   --bg-solid: #1c1c1e;
   --bg-secondary: #2c2c2e;
   --bg-fill: rgba(120, 120, 128, 0.22);
   --bg-fill-strong: rgba(120, 120, 128, 0.34);
-  --glass: rgba(22, 22, 24, 0.78);
-  --glass-strong: rgba(30, 30, 34, 0.86);
-  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass: rgba(20, 20, 24, 0.74);
+  --glass-strong: rgba(28, 28, 34, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-grad: linear-gradient(155deg, rgba(44, 44, 52, 0.68) 0%, rgba(22, 22, 26, 0.78) 100%);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.45);
   --separator: rgba(84, 84, 88, 0.38);
 
   --text: #ffffff;
-  --text-secondary: rgba(235, 235, 245, 0.6);
-  --text-tertiary: rgba(235, 235, 245, 0.34);
+  --text-secondary: rgba(235, 235, 245, 0.62);
+  --text-tertiary: rgba(235, 235, 245, 0.36);
 
   --green: #30d158;
   --danger: #ff453a;
 
-  --shadow-sm: 0 2px 14px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.56);
-  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.78);
+  --shadow-sm: 0 4px 18px rgba(0, 0, 0, 0.44);
+  --shadow-md: 0 14px 38px rgba(0, 0, 0, 0.58);
+  --shadow-lg: 0 26px 64px rgba(0, 0, 0, 0.8);
 }
 
 /* ==========================================================================
-   《黄帝内经》五色主题体系（青 · 赤 · 黄 · 白 · 黑）
+   《黄帝内经》五色主题体系（青 · 赤 · 黄 · 白 · 黑 · 液态玻璃光晕渐变）
    ========================================================================== */
 
-/* 1. 青（木 · 寅卯辰 · 翠青生发） */
+/* 1. 青（木 · 寅卯辰 · 翠青玉露） */
 :root[data-wuxing="qing"] {
-  --bg: #eff7f5;
+  --bg: #edf7f5;
   --accent: #0d9488;
   --accent-hover: #0a7d73;
-  --accent-soft: rgba(13, 148, 136, 0.13);
+  --accent-2: #34d399;
+  --accent-grad: linear-gradient(135deg, #2dd4bf 0%, #0d9488 52%, #10b981 100%);
+  --accent-soft: rgba(13, 148, 136, 0.14);
+  --accent-glow: rgba(13, 148, 136, 0.36);
   --accent-contrast: #ffffff;
-  --aura-1: rgba(13, 148, 136, 0.2);
-  --aura-2: rgba(56, 189, 174, 0.15);
+  --glass-grad: linear-gradient(155deg, rgba(255, 255, 255, 0.9) 0%, rgba(236, 253, 249, 0.74) 100%);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 8px 28px rgba(13, 148, 136, 0.09);
+  --aura-1: rgba(20, 184, 166, 0.28);
+  --aura-2: rgba(52, 211, 153, 0.22);
+  --aura-3: rgba(56, 189, 248, 0.14);
 }
 :root[data-wuxing="qing"][data-resolved-mode="dark"] {
-  --bg: #000a09;
+  --bg: #010b0a;
   --accent: #2dd4bf;
-  --accent-hover: #45e0cc;
-  --accent-soft: rgba(45, 212, 191, 0.16);
+  --accent-hover: #5eead4;
+  --accent-2: #10b981;
+  --accent-grad: linear-gradient(135deg, #5eead4 0%, #14b8a6 55%, #059669 100%);
+  --accent-soft: rgba(45, 212, 191, 0.18);
+  --accent-glow: rgba(45, 212, 191, 0.42);
   --accent-contrast: #021a17;
-  --aura-1: rgba(45, 212, 191, 0.2);
-  --aura-2: rgba(16, 185, 129, 0.14);
+  --glass-grad: linear-gradient(155deg, rgba(16, 46, 43, 0.62) 0%, rgba(9, 22, 21, 0.78) 100%);
+  --glass-specular: inset 0 1px 0 rgba(94, 234, 212, 0.18), 0 12px 34px rgba(0, 0, 0, 0.5);
+  --aura-1: rgba(45, 212, 191, 0.28);
+  --aura-2: rgba(16, 185, 129, 0.22);
+  --aura-3: rgba(6, 182, 212, 0.15);
 }
 
-/* 2. 赤（火 · 巳午 · 朱赤绯红） */
+/* 2. 赤（火 · 巳午 · 朱赤流霞） */
 :root[data-wuxing="chi"] {
-  --bg: #faf3f4;
+  --bg: #faf2f4;
   --accent: #e63946;
   --accent-hover: #cf2a38;
-  --accent-soft: rgba(230, 57, 70, 0.13);
+  --accent-2: #ff7b6b;
+  --accent-grad: linear-gradient(135deg, #ff5c7c 0%, #e63946 52%, #ff8559 100%);
+  --accent-soft: rgba(230, 57, 70, 0.14);
+  --accent-glow: rgba(230, 57, 70, 0.36);
   --accent-contrast: #ffffff;
-  --aura-1: rgba(230, 57, 70, 0.2);
-  --aura-2: rgba(255, 133, 102, 0.15);
+  --glass-grad: linear-gradient(155deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 241, 243, 0.74) 100%);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 8px 28px rgba(230, 57, 70, 0.09);
+  --aura-1: rgba(244, 63, 94, 0.28);
+  --aura-2: rgba(251, 146, 60, 0.2);
+  --aura-3: rgba(236, 72, 153, 0.14);
 }
 :root[data-wuxing="chi"][data-resolved-mode="dark"] {
-  --bg: #090203;
+  --bg: #0a0204;
   --accent: #ff375f;
-  --accent-hover: #ff5173;
-  --accent-soft: rgba(255, 55, 95, 0.18);
+  --accent-hover: #ff5c7c;
+  --accent-2: #ff7854;
+  --accent-grad: linear-gradient(135deg, #ff6b8b 0%, #ff2d55 52%, #ff7854 100%);
+  --accent-soft: rgba(255, 55, 95, 0.2);
+  --accent-glow: rgba(255, 55, 95, 0.44);
   --accent-contrast: #ffffff;
-  --aura-1: rgba(255, 55, 95, 0.22);
-  --aura-2: rgba(255, 110, 82, 0.14);
+  --glass-grad: linear-gradient(155deg, rgba(56, 20, 28, 0.6) 0%, rgba(24, 10, 14, 0.78) 100%);
+  --glass-specular: inset 0 1px 0 rgba(255, 130, 155, 0.2), 0 12px 34px rgba(0, 0, 0, 0.52);
+  --aura-1: rgba(255, 55, 95, 0.3);
+  --aura-2: rgba(255, 110, 82, 0.2);
+  --aura-3: rgba(244, 63, 94, 0.16);
 }
 
 /* 3. 黄（土 · 未申 · 琥珀鎏金） */
 :root[data-wuxing="huang"] {
-  --bg: #faf6ee;
+  --bg: #faf6ec;
   --accent: #c78600;
   --accent-hover: #ad7300;
-  --accent-soft: rgba(199, 134, 0, 0.14);
+  --accent-2: #f59e0b;
+  --accent-grad: linear-gradient(135deg, #fbbf24 0%, #d97706 55%, #f59e0b 100%);
+  --accent-soft: rgba(217, 138, 0, 0.15);
+  --accent-glow: rgba(217, 155, 16, 0.38);
   --accent-contrast: #ffffff;
-  --aura-1: rgba(217, 155, 16, 0.22);
-  --aura-2: rgba(245, 196, 81, 0.16);
+  --glass-grad: linear-gradient(155deg, rgba(255, 255, 255, 0.9) 0%, rgba(254, 249, 231, 0.76) 100%);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 8px 28px rgba(217, 155, 16, 0.1);
+  --aura-1: rgba(245, 158, 11, 0.28);
+  --aura-2: rgba(251, 191, 36, 0.22);
+  --aura-3: rgba(234, 88, 12, 0.13);
 }
 :root[data-wuxing="huang"][data-resolved-mode="dark"] {
-  --bg: #090701;
+  --bg: #0a0701;
   --accent: #ffb830;
-  --accent-hover: #ffc757;
-  --accent-soft: rgba(255, 184, 48, 0.16);
+  --accent-hover: #ffd066;
+  --accent-2: #f97316;
+  --accent-grad: linear-gradient(135deg, #fde047 0%, #f59e0b 54%, #ea580c 100%);
+  --accent-soft: rgba(255, 184, 48, 0.19);
+  --accent-glow: rgba(255, 184, 48, 0.42);
   --accent-contrast: #1a1100;
-  --aura-1: rgba(255, 184, 48, 0.2);
-  --aura-2: rgba(234, 138, 28, 0.14);
+  --glass-grad: linear-gradient(155deg, rgba(54, 38, 12, 0.62) 0%, rgba(24, 17, 6, 0.8) 100%);
+  --glass-specular: inset 0 1px 0 rgba(253, 224, 71, 0.2), 0 12px 34px rgba(0, 0, 0, 0.52);
+  --aura-1: rgba(255, 184, 48, 0.28);
+  --aura-2: rgba(234, 138, 28, 0.2);
+  --aura-3: rgba(251, 191, 36, 0.15);
 }
 
 /* 4. 白（金 · 酉戌 · 霜白月银） */
 :root[data-wuxing="bai"] {
-  --bg: #f4f6f8;
-  --accent: #334155;
-  --accent-hover: #1e293b;
-  --accent-soft: rgba(51, 65, 85, 0.11);
+  --bg: #f3f6fa;
+  --accent: #3b4f6b;
+  --accent-hover: #253449;
+  --accent-2: #64748b;
+  --accent-grad: linear-gradient(135deg, #64748b 0%, #334155 52%, #475569 100%);
+  --accent-soft: rgba(51, 65, 85, 0.12);
+  --accent-glow: rgba(100, 116, 139, 0.34);
   --accent-contrast: #ffffff;
-  --aura-1: rgba(148, 163, 184, 0.24);
-  --aura-2: rgba(203, 213, 225, 0.2);
+  --glass-grad: linear-gradient(155deg, rgba(255, 255, 255, 0.92) 0%, rgba(241, 245, 249, 0.76) 100%);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 28px rgba(100, 116, 139, 0.11);
+  --aura-1: rgba(148, 163, 184, 0.32);
+  --aura-2: rgba(186, 230, 253, 0.26);
+  --aura-3: rgba(203, 213, 225, 0.22);
 }
 :root[data-wuxing="bai"][data-resolved-mode="dark"] {
-  --bg: #050608;
+  --bg: #05070a;
   --accent: #e2e8f0;
-  --accent-hover: #f8fafc;
-  --accent-soft: rgba(226, 232, 240, 0.16);
+  --accent-hover: #ffffff;
+  --accent-2: #94a3b8;
+  --accent-grad: linear-gradient(135deg, #ffffff 0%, #cbd5e1 55%, #94a3b8 100%);
+  --accent-soft: rgba(226, 232, 240, 0.18);
+  --accent-glow: rgba(226, 232, 240, 0.38);
   --accent-contrast: #0a0d12;
-  --aura-1: rgba(226, 232, 240, 0.16);
-  --aura-2: rgba(148, 163, 184, 0.12);
+  --glass-grad: linear-gradient(155deg, rgba(50, 56, 68, 0.62) 0%, rgba(18, 21, 28, 0.8) 100%);
+  --glass-specular: inset 0 1px 0 rgba(241, 245, 249, 0.24), 0 12px 34px rgba(0, 0, 0, 0.54);
+  --aura-1: rgba(226, 232, 240, 0.22);
+  --aura-2: rgba(148, 163, 184, 0.18);
+  --aura-3: rgba(186, 230, 253, 0.14);
 }
 
-/* 5. 黑（水 · 亥子丑 · 玄墨幽蓝） */
+/* 5. 黑（水 · 亥子丑 · 玄墨星河） */
 :root[data-wuxing="hei"] {
-  --bg: #eef2f7;
-  --accent: #1d3557;
-  --accent-hover: #142640;
-  --accent-soft: rgba(29, 53, 87, 0.12);
+  --bg: #ecf1f8;
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-2: #38bdf8;
+  --accent-grad: linear-gradient(135deg, #3b82f6 0%, #1d3557 54%, #2563eb 100%);
+  --accent-soft: rgba(29, 78, 216, 0.13);
+  --accent-glow: rgba(37, 99, 235, 0.36);
   --accent-contrast: #ffffff;
-  --aura-1: rgba(29, 53, 87, 0.2);
-  --aura-2: rgba(69, 123, 157, 0.16);
+  --glass-grad: linear-gradient(155deg, rgba(255, 255, 255, 0.9) 0%, rgba(235, 243, 255, 0.74) 100%);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 8px 28px rgba(29, 78, 216, 0.1);
+  --aura-1: rgba(37, 99, 235, 0.26);
+  --aura-2: rgba(56, 189, 248, 0.22);
+  --aura-3: rgba(99, 102, 241, 0.16);
 }
 :root[data-wuxing="hei"][data-resolved-mode="dark"] {
-  --bg: #000000;
-  --accent: #7da8e8;
-  --accent-hover: #96bbf0;
-  --accent-soft: rgba(125, 168, 232, 0.18);
-  --accent-contrast: #041022;
-  --aura-1: rgba(74, 124, 198, 0.22);
-  --aura-2: rgba(38, 69, 118, 0.18);
+  --bg: #000208;
+  --accent: #7cb4ff;
+  --accent-hover: #a1c9ff;
+  --accent-2: #6366f1;
+  --accent-grad: linear-gradient(135deg, #93c5fd 0%, #3b82f6 52%, #6366f1 100%);
+  --accent-soft: rgba(124, 180, 255, 0.2);
+  --accent-glow: rgba(96, 165, 250, 0.44);
+  --accent-contrast: #031024;
+  --glass-grad: linear-gradient(155deg, rgba(22, 38, 72, 0.62) 0%, rgba(9, 15, 30, 0.8) 100%);
+  --glass-specular: inset 0 1px 0 rgba(147, 197, 253, 0.22), 0 12px 34px rgba(0, 0, 0, 0.56);
+  --aura-1: rgba(59, 130, 246, 0.3);
+  --aura-2: rgba(99, 102, 241, 0.22);
+  --aura-3: rgba(56, 189, 248, 0.16);
 }
 
 /* ---------- 全局基础 ---------- */
@@ -238,18 +308,25 @@ body {
 
 .ambient-aura {
   position: fixed;
-  top: -120px;
+  top: -150px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(120vw, 900px);
-  height: 360px;
+  width: min(140vw, 1100px);
+  height: 480px;
   pointer-events: none;
   z-index: 0;
   background:
-    radial-gradient(ellipse at 28% 35%, var(--aura-1) 0%, transparent 64%),
-    radial-gradient(ellipse at 74% 30%, var(--aura-2) 0%, transparent 62%);
-  filter: blur(28px);
-  transition: background 0.7s ease;
+    radial-gradient(ellipse at 22% 30%, var(--aura-1) 0%, transparent 62%),
+    radial-gradient(ellipse at 78% 26%, var(--aura-2) 0%, transparent 60%),
+    radial-gradient(ellipse at 50% 62%, var(--aura-3) 0%, transparent 66%);
+  filter: blur(40px);
+  animation: auraBreath 12s ease-in-out infinite alternate;
+  transition: background 0.75s ease;
+}
+
+@keyframes auraBreath {
+  0% { transform: translateX(-50%) scale(1) translateY(0); opacity: 0.92; }
+  100% { transform: translateX(-50%) scale(1.06) translateY(10px); opacity: 1; }
 }
 
 button,
@@ -2404,3 +2481,604 @@ body.is-playing .np-artwork-box {
   .ios-modal { border-radius: 22px; padding-bottom: 0; }
   .ios-sheet { left: auto; right: 18px; bottom: 18px; width: 420px; border-radius: 22px; }
 }
+
+/* ==========================================================================
+   液态玻璃光晕渐变增强层（五色主题全局质感升级）
+   ========================================================================== */
+
+.btn-apple-primary,
+.btn-apple-sm,
+.btn-apple-hero.is-primary,
+.apple-pill.is-primary,
+.icon-circle.is-accent {
+  background: var(--accent-grad);
+  box-shadow: 0 6px 20px -4px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.btn-apple-primary:hover {
+  filter: brightness(1.06);
+  background: var(--accent-grad);
+}
+
+.stat-card,
+.results-container,
+.track-list-card,
+.ios-list-card,
+.pwa-banner,
+.apple-pill:not(.is-primary),
+.discover-chips button,
+.source-chip.is-on {
+  background: var(--glass-grad);
+  backdrop-filter: saturate(190%) blur(22px);
+  -webkit-backdrop-filter: saturate(190%) blur(22px);
+  box-shadow: var(--glass-specular);
+}
+
+.shichen-pill {
+  background: var(--glass-grad);
+  box-shadow: var(--glass-specular);
+}
+
+.mini-player {
+  background: var(--glass-grad);
+  box-shadow: var(--glass-specular), var(--shadow-md);
+}
+
+.mini-progress-fill,
+.progress-bar > i {
+  background: var(--accent-grad);
+  box-shadow: 0 0 10px var(--accent-glow);
+}
+
+/* ==========================================================================
+   顶部账号胶囊 & 登录/注册 & 管理员用户列表
+   ========================================================================== */
+
+.account-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-grad);
+  backdrop-filter: saturate(180%) blur(18px);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  border: 0.5px solid var(--glass-border);
+  box-shadow: var(--glass-specular);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  max-width: 150px;
+  transition: transform 0.15s var(--ease-spring), box-shadow 0.2s ease;
+}
+
+.account-pill:active {
+  transform: scale(0.95);
+}
+
+.account-pill.is-logged-in {
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+.account-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent-grad);
+  color: var(--accent-contrast);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+  box-shadow: 0 0 10px var(--accent-glow);
+}
+
+.account-avatar svg {
+  width: 12px;
+  height: 12px;
+}
+
+.account-pill-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-badge {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--bg-fill);
+  margin-bottom: 16px;
+}
+
+.auth-tab-btn {
+  height: 36px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.auth-tab-btn.is-active {
+  background: var(--bg-solid);
+  color: var(--text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.auth-hint-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin-bottom: 14px;
+}
+
+.admin-user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 15px;
+  background: var(--bg-solid);
+}
+
+.admin-user-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-user-meta strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.admin-user-meta small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.btn-danger-sm {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 59, 48, 0.14);
+  color: var(--danger);
+  font-size: 12.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.btn-danger-sm:active {
+  transform: scale(0.94);
+}
+
+/* ==========================================================================
+   玻璃光晕圆形下载进度按钮（百分比 → 完成红色对号）
+   ========================================================================== */
+
+.dl-ring-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--glass-grad);
+  backdrop-filter: saturate(200%) blur(14px);
+  -webkit-backdrop-filter: saturate(200%) blur(14px);
+  border: 0.5px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 4px 14px var(--accent-soft);
+  color: var(--accent);
+  transition: transform 0.16s var(--ease-spring), box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.dl-ring-btn:active {
+  transform: scale(0.92);
+}
+
+.dl-ring-btn.is-active {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 0 18px var(--accent-glow);
+}
+
+.dl-ring-btn.is-done {
+  border-color: rgba(255, 45, 85, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 0 16px rgba(255, 45, 85, 0.32);
+}
+
+.dl-ring-btn.is-failed {
+  border-color: rgba(255, 59, 48, 0.42);
+  color: var(--danger);
+}
+
+.dl-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 40px;
+  height: 40px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.dl-ring-track {
+  fill: none;
+  stroke: var(--bg-fill-strong);
+  stroke-width: 2.6;
+}
+
+.dl-ring-bar {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.28s ease, stroke 0.28s ease;
+  filter: drop-shadow(0 0 4px var(--accent-glow));
+}
+
+.dl-ring-btn.is-done .dl-ring-bar {
+  stroke: #ff2d55;
+  filter: drop-shadow(0 0 5px rgba(255, 45, 85, 0.55));
+}
+
+.dl-ring-inner {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.dl-ring-inner svg {
+  width: 17px;
+  height: 17px;
+}
+
+.dl-ring-pct {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.dl-ring-check {
+  color: #ff2d55;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: popCheck 0.34s var(--ease-spring);
+}
+
+.dl-ring-check svg {
+  width: 18px;
+  height: 18px;
+  stroke: #ff2d55;
+  stroke-width: 2.8;
+  filter: drop-shadow(0 0 4px rgba(255, 45, 85, 0.45));
+}
+
+@keyframes popCheck {
+  0% { transform: scale(0.45); opacity: 0; }
+  70% { transform: scale(1.14); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* 全屏深色播放器内的下载进度圆环适配 */
+.now-playing-sheet .dl-ring-btn {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.now-playing-sheet .dl-ring-pct {
+  color: #ffffff;
+}
+
+.now-playing-sheet .dl-ring-track {
+  stroke: rgba(255, 255, 255, 0.2);
+}
+
+/* ==========================================================================
+   全屏试听「返回主界面」胶囊 & 优雅「下载到本地试听」提示卡
+   ========================================================================== */
+
+.np-back-home-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 34px;
+  padding: 0 13px 0 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.16);
+  border: 0.5px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: saturate(180%) blur(16px);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 0.15s var(--ease-spring), background 0.2s ease;
+}
+
+.np-back-home-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.np-back-home-btn:active {
+  transform: scale(0.94);
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.np-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 优雅的「下载到本地试听」玻璃光晕提示卡 */
+.preview-fallback-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tabbar-h) + var(--mini-h) + var(--safe-bottom) + 18px);
+  transform: translateX(-50%);
+  z-index: 120;
+  width: min(92vw, 410px);
+  padding: 13px 14px 13px 16px;
+  border-radius: 22px;
+  background: var(--glass-grad);
+  backdrop-filter: saturate(210%) blur(28px);
+  -webkit-backdrop-filter: saturate(210%) blur(28px);
+  border: 0.5px solid color-mix(in srgb, var(--accent) 32%, var(--glass-border));
+  box-shadow:
+    var(--glass-specular),
+    0 18px 46px rgba(0, 0, 0, 0.24),
+    0 0 28px var(--accent-soft);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  animation: fallbackRise 0.34s var(--ease-spring);
+}
+
+.now-playing-sheet.is-open ~ .preview-fallback-banner {
+  bottom: calc(var(--safe-bottom) + 28px);
+  background: rgba(28, 28, 36, 0.84);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.now-playing-sheet.is-open ~ .preview-fallback-banner .pfb-sub {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+@keyframes fallbackRise {
+  from { opacity: 0; transform: translate(-50%, 16px) scale(0.95); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+.pfb-orb {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: var(--accent-grad);
+  color: var(--accent-contrast);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 6px 18px var(--accent-glow);
+}
+
+.pfb-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pfb-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.pfb-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pfb-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   iOS 原生往左滑确认删除 (Swipe-Left-to-Delete)
+   ========================================================================== */
+
+.swipe-wrap {
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.swipe-wrap + .swipe-wrap::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 74px;
+  right: 14px;
+  height: 0.5px;
+  background: var(--separator);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.queue-list .swipe-wrap {
+  border-radius: 14px;
+  margin-bottom: 8px;
+}
+
+.queue-list .swipe-wrap + .swipe-wrap::before {
+  display: none;
+}
+
+.queue-list .swipe-wrap .queue-card {
+  margin-bottom: 0;
+  border-radius: 14px;
+}
+
+.swipe-content {
+  position: relative;
+  z-index: 2;
+  background: var(--bg-solid);
+  transition: transform 0.26s var(--ease-spring);
+  will-change: transform;
+}
+
+.swipe-wrap.is-dragging .swipe-content {
+  transition: none;
+}
+
+.swipe-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 92px;
+  z-index: 1;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+}
+
+.swipe-delete-btn {
+  width: 92px;
+  background: linear-gradient(135deg, #ff453a 0%, #ff2d55 100%);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 8px;
+}
+
+.swipe-delete-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.swipe-delete-btn:active {
+  filter: brightness(0.92);
+}
+
+.swipe-hint-tip {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  text-align: center;
+  margin: 10px 0 2px;
+}
+
+/* 歌单页：宽幅收藏夹 + 可左滑删除的自建歌单列表 */
+.playlist-fav-hero {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--glass-grad);
+  backdrop-filter: saturate(190%) blur(22px);
+  -webkit-backdrop-filter: saturate(190%) blur(22px);
+  border: 0.5px solid var(--glass-border);
+  box-shadow: var(--glass-specular);
+  margin-bottom: 16px;
+  text-align: left;
+  transition: transform 0.16s var(--ease-spring);
+}
+
+.playlist-fav-hero:active {
+  transform: scale(0.98);
+}
+
+.playlist-fav-art {
+  width: 60px;
+  height: 60px;
+  border-radius: 15px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 8px 20px rgba(230, 57, 70, 0.28);
+}
+
+.playlist-row-art {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-sm);
+}
+
+.playlist-row-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.queue-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.queue-group-head h3 {
+  margin: 0;
+}
+

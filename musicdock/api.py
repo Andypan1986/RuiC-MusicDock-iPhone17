@@ -1,10 +1,11 @@
-"""FastAPI 应用：搜索、歌词、下载队列、曲库、自定义歌单、iTunes 导入、iPhone 文件导出与 PWA 支持。"""
+"""FastAPI 应用：多用户注册登录、搜索、歌词、下载队列、曲库、自定义歌单、iTunes 导入、iPhone 文件导出与 PWA 支持。"""
 
 from __future__ import annotations
 
 import asyncio
 import json
 import re
+import shutil
 import sys
 import time
 from contextlib import asynccontextmanager
@@ -22,15 +23,24 @@ from . import __version__
 from .auth import (
     AUTH_COOKIE_NAME,
     COOKIE_MAX_AGE,
+    GUEST_COOKIE_NAME,
+    SESSION_COOKIE_NAME,
     auth_enabled,
+    clear_session_cookie,
     expected_token,
+    is_https_request,
     is_public_path,
+    is_valid_guest_id,
+    make_guest_id,
+    parse_user_session,
+    set_guest_cookie,
+    set_session_cookie,
     verify_cookie,
     verify_password,
 )
 from .config import APP_CN, APP_NAME, MUSIC_DIR, PORT, ensure_dirs
 from .cover import cover_extension, cover_mime, fetch_image
-from .download import DownloadManager
+from .download import DownloadManager, sanitize_owner_dir
 from .http import make_client
 from .itunes import (
     build_export_zip_bytes,
@@ -50,6 +60,7 @@ from .ringtone import (
     extract_waveform_peaks,
     ffmpeg_path,
     list_ringtones,
+    migrate_guest_ringtones,
     resolve_ringtone_file,
     ringtones_dir,
 )
@@ -124,7 +135,7 @@ class ExportZipRequest(BaseModel):
     playlist_id: int | None = None
     compat: str = "apple"
     include_lrc: bool = True
-    name: str = "MusicDock-Export"
+    name: str = "CloudMusic-Export"
 
 
 class RingtoneCreateRequest(BaseModel):
@@ -144,6 +155,16 @@ class SettingsUpdate(BaseModel):
     itunes_auto_import: bool | None = None
     itunes_dir: str | None = None
     apple_export_compat: str | None = None
+
+
+class AuthRegisterRequest(BaseModel):
+    username: str = Field(..., min_length=2, max_length=32)
+    password: str = Field(..., min_length=4, max_length=128)
+
+
+class AuthLoginRequest(BaseModel):
+    username: str | None = Field(default=None, max_length=32)
+    password: str = Field(..., min_length=1, max_length=256)
 
 
 @asynccontextmanager
@@ -172,17 +193,75 @@ async def lifespan(app: FastAPI):
         await manager.stop()
 
 
-class AuthLoginRequest(BaseModel):
-    password: str = Field(..., min_length=1, max_length=256)
+def _actor(request: Request) -> dict[str, Any]:
+    actor = getattr(request.state, "actor", None)
+    if actor is not None:
+        return actor
+    return {"owner_id": "", "user": None, "is_guest": True, "guest_id": ""}
+
+
+def _require_admin(request: Request) -> dict[str, Any]:
+    actor = _actor(request)
+    user = actor.get("user")
+    if not user or not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="仅主管理员可执行此操作")
+    return user
 
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="MusicDock API",
-        description="Apple 风格本地多音源音乐工作台 · 支持 iPhone 17 PWA、云端流量直连、iTunes 导入与铃声制作",
+        title="CloudMusic API",
+        description="Apple 风格多用户全平台音乐工作台 · 十二时辰五色液态玻璃、自定义歌单、iTunes 导入与铃声工坊",
         version=__version__,
         lifespan=lifespan,
     )
+
+    @app.middleware("http")
+    async def actor_session_middleware(request: Request, call_next):
+        """解析当前登录用户或未注册试用访客的身份，确保所有用户数据严格隔离。"""
+        path = request.url.path
+        if path.startswith("/static/") or not hasattr(request.app.state, "library"):
+            return await call_next(request)
+
+        library: Library = request.app.state.library
+        db_secret = library.auth_secret()
+        user: dict[str, Any] | None = None
+
+        session_token = request.cookies.get(SESSION_COOKIE_NAME)
+        parsed = parse_user_session(session_token, db_secret) if session_token else None
+        if parsed is not None:
+            uid, _uname = parsed
+            user = library.get_user(uid)
+
+        raw_guest = request.cookies.get(GUEST_COOKIE_NAME)
+        guest_id = raw_guest if is_valid_guest_id(raw_guest) else ""
+        new_guest_id = ""
+
+        if user is not None:
+            request.state.actor = {
+                "owner_id": user["owner_id"],
+                "user": user,
+                "is_guest": False,
+                "guest_id": guest_id,
+            }
+        else:
+            if not guest_id:
+                guest_id = make_guest_id()
+                new_guest_id = guest_id
+            request.state.actor = {
+                "owner_id": f"guest:{guest_id}",
+                "user": None,
+                "is_guest": True,
+                "guest_id": guest_id,
+            }
+
+        response = await call_next(request)
+        if new_guest_id:
+            set_guest_cookie(response, request, new_guest_id)
+        if session_token and user is None:
+            # 账号已被管理员删除或签名失效时清理旧 Cookie
+            clear_session_cookie(response)
+        return response
 
     @app.middleware("http")
     async def access_key_guard(request: Request, call_next):
@@ -237,39 +316,141 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404, detail="图标缺失")
         return FileResponse(target, media_type="image/png")
 
+    # ---------- 用户注册 / 登录 / 身份状态 / 主管理员 ----------
+
     @app.get("/api/auth/status")
     async def auth_status(request: Request):
         enabled = auth_enabled()
         authenticated = (not enabled) or verify_cookie(request.cookies.get(AUTH_COOKIE_NAME))
         return {"enabled": enabled, "authenticated": authenticated}
 
+    @app.get("/api/auth/me")
+    async def auth_me(request: Request):
+        actor = _actor(request)
+        user = actor.get("user")
+        return {
+            "authenticated": user is not None,
+            "is_guest": user is None,
+            "is_admin": bool(user and user.get("is_admin")),
+            "owner_id": actor["owner_id"],
+            "user": user,
+        }
+
+    @app.post("/api/auth/register")
+    async def auth_register(request: Request, payload: AuthRegisterRequest):
+        library: Library = request.app.state.library
+        manager: DownloadManager = request.app.state.manager
+        actor = _actor(request)
+        try:
+            user = library.register_user(payload.username, payload.password)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        migrated = {"tracks": 0, "playlists": 0, "favorites": 0, "ringtones": 0}
+        guest_id = actor.get("guest_id") or ""
+        if actor.get("is_guest") and guest_id:
+            guest_owner = f"guest:{guest_id}"
+            migrated.update(library.migrate_guest_data(guest_owner, user["owner_id"]))
+            manager.migrate_owner(guest_owner, user["owner_id"])
+            save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
+            migrated["ringtones"] = migrate_guest_ringtones(save_dir, guest_owner, user["owner_id"])
+
+        resp = JSONResponse({"ok": True, "user": user, "migrated": migrated})
+        set_session_cookie(resp, request, user["id"], user["username"], library.auth_secret())
+        return resp
+
     @app.post("/api/auth/login")
     async def auth_login(request: Request, payload: AuthLoginRequest):
-        if not auth_enabled():
-            return {"ok": True, "enabled": False}
-        if not verify_password(payload.password):
-            raise HTTPException(status_code=401, detail="访问密码不正确")
-        is_https = (
-            request.url.scheme == "https"
-            or request.headers.get("x-forwarded-proto", "").lower() == "https"
-        )
-        resp = JSONResponse({"ok": True, "enabled": True})
-        resp.set_cookie(
-            key=AUTH_COOKIE_NAME,
-            value=expected_token(),
-            max_age=COOKIE_MAX_AGE,
-            httponly=True,
-            samesite="lax",
-            secure=is_https,
-            path="/",
-        )
+        library: Library = request.app.state.library
+        manager: DownloadManager = request.app.state.manager
+        uname = (payload.username or "").strip()
+
+        # 兼容旧版 MUSICDOCK_ACCESS_KEY 仅密码解锁模式
+        if not uname:
+            if not auth_enabled():
+                raise HTTPException(status_code=400, detail="请输入用户名")
+            if not verify_password(payload.password):
+                raise HTTPException(status_code=401, detail="访问密码不正确")
+            resp = JSONResponse({"ok": True, "enabled": True})
+            resp.set_cookie(
+                key=AUTH_COOKIE_NAME,
+                value=expected_token(),
+                max_age=COOKIE_MAX_AGE,
+                httponly=True,
+                samesite="lax",
+                secure=is_https_request(request),
+                path="/",
+            )
+            return resp
+
+        user = library.authenticate_user(uname, payload.password)
+        if not user:
+            raise HTTPException(status_code=401, detail="用户名或密码不正确")
+
+        actor = _actor(request)
+        migrated = {"tracks": 0, "playlists": 0, "favorites": 0, "ringtones": 0}
+        guest_id = actor.get("guest_id") or ""
+        if actor.get("is_guest") and guest_id:
+            guest_owner = f"guest:{guest_id}"
+            migrated.update(library.migrate_guest_data(guest_owner, user["owner_id"]))
+            manager.migrate_owner(guest_owner, user["owner_id"])
+            save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
+            migrated["ringtones"] = migrate_guest_ringtones(save_dir, guest_owner, user["owner_id"])
+
+        resp = JSONResponse({"ok": True, "user": user, "migrated": migrated})
+        set_session_cookie(resp, request, user["id"], user["username"], library.auth_secret())
         return resp
 
     @app.post("/api/auth/logout")
     async def auth_logout():
         resp = JSONResponse({"ok": True})
+        clear_session_cookie(resp)
         resp.delete_cookie(key=AUTH_COOKIE_NAME, path="/")
         return resp
+
+    @app.get("/api/admin/users")
+    async def admin_list_users(request: Request):
+        _require_admin(request)
+        library: Library = request.app.state.library
+        return {"users": library.list_users()}
+
+    @app.delete("/api/admin/users/{user_id}")
+    async def admin_delete_user(request: Request, user_id: int):
+        _require_admin(request)
+        library: Library = request.app.state.library
+        manager: DownloadManager = request.app.state.manager
+        try:
+            deleted = library.delete_user(user_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not deleted:
+            raise HTTPException(status_code=404, detail="用户不存在")
+
+        owner_id = deleted["owner_id"]
+        manager.purge_owner(owner_id)
+
+        # 清理该用户的本地音频文件与独立目录
+        for raw_path in deleted.get("file_paths") or []:
+            path = Path(raw_path)
+            if path.is_file():
+                try:
+                    remove_file(path)
+                except OSError:
+                    pass
+                for extra in (".lrc", ".jpg", ".jpeg", ".png", ".webp", ".gif"):
+                    try:
+                        remove_file(path.with_suffix(extra))
+                    except OSError:
+                        pass
+
+        save_dir = Path(library.settings().get("save_dir", str(MUSIC_DIR))).expanduser()
+        safe_owner = sanitize_owner_dir(owner_id)
+        if safe_owner:
+            for folder in (save_dir / "users" / safe_owner, save_dir / "Ringtones" / safe_owner):
+                if folder.is_dir():
+                    shutil.rmtree(folder, ignore_errors=True)
+
+        return {"deleted": user_id, "username": deleted["username"]}
 
     @app.get("/api/health")
     async def health(request: Request):
@@ -302,21 +483,29 @@ def create_app() -> FastAPI:
     async def dashboard(request: Request):
         manager: DownloadManager = request.app.state.manager
         library: Library = request.app.state.library
+        actor = _actor(request)
+        owner_id = actor["owner_id"]
         settings = library.settings()
         save_dir = settings.get("save_dir", str(MUSIC_DIR))
         port = request.url.port or PORT
-        rt_items = list_ringtones(save_dir)
+        rt_items = list_ringtones(save_dir, owner_id=owner_id)
+        user = actor.get("user")
         return {
-            "stats": library.stats(),
-            "recent": library.list(limit=12),
-            "favorites": library.list(limit=8, favorites_only=True),
-            "playlists": library.list_playlists(),
-            "downloads": manager.snapshot(),
+            "user": user,
+            "is_guest": user is None,
+            "is_admin": bool(user and user.get("is_admin")),
+            "owner_id": owner_id,
+            "library_uids": library.list_uids(owner_id=owner_id),
+            "stats": library.stats(owner_id=owner_id),
+            "recent": library.list(limit=12, owner_id=owner_id),
+            "favorites": library.list(limit=8, favorites_only=True, owner_id=owner_id),
+            "playlists": library.list_playlists(owner_id=owner_id),
+            "downloads": manager.snapshot(owner_id=owner_id),
             "itunes": itunes_status(settings.get("itunes_dir", "")),
             "ringtones": {
                 "count": len(rt_items),
                 "items": rt_items[:12],
-                "dir": str(ringtones_dir(save_dir)),
+                "dir": str(ringtones_dir(save_dir, owner_id=owner_id)),
                 "ffmpeg": bool(ffmpeg_path()),
             },
             "network": {
@@ -450,6 +639,11 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=400, detail="一次最多 100 首")
         search_service: SearchService = request.app.state.search
         manager: DownloadManager = request.app.state.manager
+        library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
+        if payload.playlist_id is not None:
+            if not library.get_playlist(payload.playlist_id, owner_id=owner_id):
+                raise HTTPException(status_code=404, detail="目标歌单不存在")
         tracks: list[Track] = []
         for item in payload.items:
             track = _resolve_item(search_service, item)
@@ -457,29 +651,52 @@ def create_app() -> FastAPI:
                 tracks.append(track)
         if not tracks:
             raise HTTPException(status_code=404, detail="搜索结果已过期，请重新搜索")
-        jobs = manager.enqueue(tracks, payload.quality, playlist_id=payload.playlist_id)
+        jobs = manager.enqueue(
+            tracks,
+            payload.quality,
+            playlist_id=payload.playlist_id,
+            owner_id=owner_id,
+        )
         return {"jobs": jobs, "count": len(jobs)}
 
     @app.get("/api/downloads")
     async def download_snapshot(request: Request):
         manager: DownloadManager = request.app.state.manager
-        return manager.snapshot()
+        owner_id = _actor(request)["owner_id"]
+        return manager.snapshot(owner_id=owner_id)
+
+    @app.delete("/api/downloads/history")
+    async def clear_download_history(request: Request):
+        manager: DownloadManager = request.app.state.manager
+        owner_id = _actor(request)["owner_id"]
+        cleared = manager.clear_recent(owner_id=owner_id)
+        return {"cleared": cleared}
+
+    @app.delete("/api/downloads/history/{job_id}")
+    async def delete_download_history_item(request: Request, job_id: str):
+        manager: DownloadManager = request.app.state.manager
+        owner_id = _actor(request)["owner_id"]
+        if not manager.delete_record(job_id, owner_id=owner_id):
+            raise HTTPException(status_code=404, detail="下载记录不存在或任务仍在进行中")
+        return {"deleted": job_id}
 
     @app.delete("/api/downloads/{job_id}")
     async def cancel_download(request: Request, job_id: str):
         manager: DownloadManager = request.app.state.manager
-        if not manager.cancel(job_id):
+        owner_id = _actor(request)["owner_id"]
+        if not manager.cancel(job_id, owner_id=owner_id):
             raise HTTPException(status_code=404, detail="任务不存在或已结束")
         return {"canceled": job_id}
 
     @app.get("/api/events")
     async def events(request: Request):
         manager: DownloadManager = request.app.state.manager
+        owner_id = _actor(request)["owner_id"]
 
         async def generator():
             queue = manager.subscribe()
             try:
-                yield _sse({"type": "snapshot", "data": manager.snapshot()})
+                yield _sse({"type": "snapshot", "data": manager.snapshot(owner_id=owner_id)})
                 while True:
                     if await request.is_disconnected():
                         break
@@ -487,6 +704,9 @@ def create_app() -> FastAPI:
                         event = await asyncio.wait_for(queue.get(), timeout=15)
                     except asyncio.TimeoutError:
                         yield ": ping\n\n"
+                        continue
+                    ev_owner = event.get("owner_id")
+                    if ev_owner is not None and ev_owner != owner_id:
                         continue
                     yield _sse(event)
             finally:
@@ -510,9 +730,15 @@ def create_app() -> FastAPI:
         limit: int = Query(200, ge=1, le=1000),
     ):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         return {
-            "items": library.list(limit=limit, query=q.strip(), favorites_only=favorites_only),
-            "stats": library.stats(),
+            "items": library.list(
+                limit=limit,
+                query=q.strip(),
+                favorites_only=favorites_only,
+                owner_id=owner_id,
+            ),
+            "stats": library.stats(owner_id=owner_id),
         }
 
     @app.post("/api/library/{item_id}/favorite")
@@ -522,16 +748,18 @@ def create_app() -> FastAPI:
         payload: FavoriteRequest | None = None,
     ):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         desired = payload.favorite if payload is not None else None
-        updated = library.set_favorite(item_id, desired)
+        updated = library.set_favorite(item_id, desired, owner_id=owner_id)
         if not updated:
             raise HTTPException(status_code=404, detail="记录不存在")
-        return {"item": updated, "stats": library.stats()}
+        return {"item": updated, "stats": library.stats(owner_id=owner_id)}
 
     @app.delete("/api/library/{item_id}")
     async def library_delete(request: Request, item_id: int, delete_file: bool = True):
         library: Library = request.app.state.library
-        item = library.get(item_id)
+        owner_id = _actor(request)["owner_id"]
+        item = library.get(item_id, owner_id=owner_id)
         if not item:
             raise HTTPException(status_code=404, detail="记录不存在")
         if delete_file:
@@ -554,13 +782,14 @@ def create_app() -> FastAPI:
                         remove_file(path.with_suffix(extra))
                     except OSError:
                         pass
-        library.delete(item_id)
+        library.delete(item_id, owner_id=owner_id)
         return {"deleted": item_id}
 
     @app.get("/api/library/{item_id}/stream")
     async def library_stream(request: Request, item_id: int):
         library: Library = request.app.state.library
-        item = library.get(item_id)
+        owner_id = _actor(request)["owner_id"]
+        item = library.get(item_id, owner_id=owner_id)
         if not item:
             raise HTTPException(status_code=404, detail="记录不存在")
         path = Path(item["path"])
@@ -576,7 +805,8 @@ def create_app() -> FastAPI:
     ):
         """导出单首音频文件至 iPhone「文件」App 或浏览器下载目录。"""
         library: Library = request.app.state.library
-        item = library.get(item_id)
+        owner_id = _actor(request)["owner_id"]
+        item = library.get(item_id, owner_id=owner_id)
         if not item:
             raise HTTPException(status_code=404, detail="记录不存在")
         path = Path(item["path"])
@@ -605,7 +835,8 @@ def create_app() -> FastAPI:
     @app.get("/api/library/{item_id}/lyrics")
     async def library_lyrics(request: Request, item_id: int):
         library: Library = request.app.state.library
-        item = library.get(item_id)
+        owner_id = _actor(request)["owner_id"]
+        item = library.get(item_id, owner_id=owner_id)
         if not item:
             raise HTTPException(status_code=404, detail="记录不存在")
         path = Path(item["path"])
@@ -647,7 +878,8 @@ def create_app() -> FastAPI:
     @app.get("/api/library/{item_id}/cover")
     async def library_cover(request: Request, item_id: int, inline: bool = False):
         library: Library = request.app.state.library
-        item = library.get(item_id)
+        owner_id = _actor(request)["owner_id"]
+        item = library.get(item_id, owner_id=owner_id)
         if not item:
             raise HTTPException(status_code=404, detail="记录不存在")
         path = Path(item["path"])
@@ -688,7 +920,8 @@ def create_app() -> FastAPI:
     @app.post("/api/library/{item_id}/reveal")
     async def reveal_in_folder(request: Request, item_id: int):
         library: Library = request.app.state.library
-        item = library.get(item_id)
+        owner_id = _actor(request)["owner_id"]
+        item = library.get(item_id, owner_id=owner_id)
         if not item:
             raise HTTPException(status_code=404, detail="记录不存在")
         path = Path(item["path"])
@@ -711,22 +944,25 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=500, detail=f"无法打开文件夹：{exc}") from exc
         return {"ok": True, "path": str(folder)}
 
-    # ---------- 自定义歌单 CRUD ----------
+    # ---------- 自定义歌单 CRUD（按用户隔离） ----------
 
     @app.get("/api/playlists")
     async def playlists_list(request: Request):
         library: Library = request.app.state.library
-        return {"playlists": library.list_playlists()}
+        owner_id = _actor(request)["owner_id"]
+        return {"playlists": library.list_playlists(owner_id=owner_id)}
 
     @app.post("/api/playlists")
     async def playlists_create(request: Request, payload: CreatePlaylistRequest):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         try:
             playlist = library.create_playlist(
                 name=payload.name,
                 description=payload.description,
                 cover_style=payload.cover_style,
                 item_ids=payload.item_ids,
+                owner_id=owner_id,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -735,7 +971,8 @@ def create_app() -> FastAPI:
     @app.get("/api/playlists/{playlist_id}")
     async def playlists_detail(request: Request, playlist_id: int):
         library: Library = request.app.state.library
-        playlist = library.get_playlist(playlist_id)
+        owner_id = _actor(request)["owner_id"]
+        playlist = library.get_playlist(playlist_id, owner_id=owner_id)
         if not playlist:
             raise HTTPException(status_code=404, detail="歌单不存在")
         return {"playlist": playlist}
@@ -745,12 +982,14 @@ def create_app() -> FastAPI:
         request: Request, playlist_id: int, payload: UpdatePlaylistRequest
     ):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         try:
             playlist = library.update_playlist(
                 playlist_id,
                 name=payload.name,
                 description=payload.description,
                 cover_style=payload.cover_style,
+                owner_id=owner_id,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -761,7 +1000,8 @@ def create_app() -> FastAPI:
     @app.delete("/api/playlists/{playlist_id}")
     async def playlists_delete(request: Request, playlist_id: int):
         library: Library = request.app.state.library
-        if not library.delete_playlist(playlist_id):
+        owner_id = _actor(request)["owner_id"]
+        if not library.delete_playlist(playlist_id, owner_id=owner_id):
             raise HTTPException(status_code=404, detail="歌单不存在")
         return {"deleted": playlist_id}
 
@@ -770,9 +1010,10 @@ def create_app() -> FastAPI:
         request: Request, playlist_id: int, payload: PlaylistItemsRequest
     ):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         if not payload.item_ids:
             raise HTTPException(status_code=400, detail="没有选择歌曲")
-        playlist = library.add_playlist_items(playlist_id, payload.item_ids)
+        playlist = library.add_playlist_items(playlist_id, payload.item_ids, owner_id=owner_id)
         if not playlist:
             raise HTTPException(status_code=404, detail="歌单不存在")
         return {"playlist": playlist}
@@ -780,7 +1021,8 @@ def create_app() -> FastAPI:
     @app.delete("/api/playlists/{playlist_id}/items/{item_id}")
     async def playlists_remove_item(request: Request, playlist_id: int, item_id: int):
         library: Library = request.app.state.library
-        playlist = library.remove_playlist_item(playlist_id, item_id)
+        owner_id = _actor(request)["owner_id"]
+        playlist = library.remove_playlist_item(playlist_id, item_id, owner_id=owner_id)
         if not playlist:
             raise HTTPException(status_code=404, detail="歌单不存在")
         return {"playlist": playlist}
@@ -790,7 +1032,8 @@ def create_app() -> FastAPI:
         request: Request, playlist_id: int, payload: PlaylistItemsRequest
     ):
         library: Library = request.app.state.library
-        playlist = library.reorder_playlist_items(playlist_id, payload.item_ids)
+        owner_id = _actor(request)["owner_id"]
+        playlist = library.reorder_playlist_items(playlist_id, payload.item_ids, owner_id=owner_id)
         if not playlist:
             raise HTTPException(status_code=404, detail="歌单不存在")
         return {"playlist": playlist}
@@ -802,9 +1045,10 @@ def create_app() -> FastAPI:
         compat: str = Query("apple", pattern="^(original|apple)$"),
         include_lrc: bool = True,
     ):
-        """一键导出整张歌单为 ZIP（含音频、歌词和 M3U8），方便存到 iPhone「文件」或拖入 iTunes。"""
+        """一键导出整张歌单为 ZIP（含音频、歌词和 M3U8），方便存到手机「文件」或拖入 iTunes。"""
         library: Library = request.app.state.library
-        playlist = library.get_playlist(playlist_id)
+        owner_id = _actor(request)["owner_id"]
+        playlist = library.get_playlist(playlist_id, owner_id=owner_id)
         if not playlist:
             raise HTTPException(status_code=404, detail="歌单不存在")
         items = playlist.get("items") or []
@@ -829,7 +1073,7 @@ def create_app() -> FastAPI:
             },
         )
 
-    # ---------- iTunes / Apple Music 导入 & 批量导出至 iPhone 文件 ----------
+    # ---------- iTunes / Apple Music 导入 & 批量导出 ----------
 
     @app.get("/api/itunes/status")
     async def get_itunes_status(request: Request):
@@ -840,17 +1084,18 @@ def create_app() -> FastAPI:
     @app.post("/api/itunes/import")
     async def import_to_itunes(request: Request, payload: ITunesImportRequest):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         settings = library.settings()
         playlist_name = ""
         items: list[dict[str, Any]] = []
         if payload.playlist_id is not None:
-            pl = library.get_playlist(payload.playlist_id)
+            pl = library.get_playlist(payload.playlist_id, owner_id=owner_id)
             if not pl:
                 raise HTTPException(status_code=404, detail="歌单不存在")
             items = pl.get("items") or []
             playlist_name = pl["name"]
         elif payload.item_ids:
-            items = library.get_many(payload.item_ids)
+            items = library.get_many(payload.item_ids, owner_id=owner_id)
         else:
             raise HTTPException(status_code=400, detail="请选择要导入 iTunes 的歌曲或歌单")
 
@@ -870,17 +1115,18 @@ def create_app() -> FastAPI:
     @app.post("/api/export/zip")
     async def export_zip(request: Request, payload: ExportZipRequest):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         if payload.compat not in {"apple", "original"}:
             raise HTTPException(status_code=400, detail="无效的导出格式")
-        name = payload.name or "MusicDock-Export"
+        name = payload.name or "CloudMusic-Export"
         if payload.playlist_id is not None:
-            pl = library.get_playlist(payload.playlist_id)
+            pl = library.get_playlist(payload.playlist_id, owner_id=owner_id)
             if not pl:
                 raise HTTPException(status_code=404, detail="歌单不存在")
             items = pl.get("items") or []
             name = pl["name"]
         else:
-            items = library.get_many(payload.item_ids)
+            items = library.get_many(payload.item_ids, owner_id=owner_id)
         if not items:
             raise HTTPException(status_code=400, detail="没有可导出的歌曲")
 
@@ -891,19 +1137,19 @@ def create_app() -> FastAPI:
             include_lrc=payload.include_lrc,
             playlist_name=name,
         )
-        filename = f"{sanitize_filename(name) or 'MusicDock-Export'}.zip"
+        filename = f"{sanitize_filename(name) or 'CloudMusic-Export'}.zip"
         quoted = quote(filename)
         return Response(
             content=data,
             media_type="application/zip",
             headers={
                 "Content-Disposition": (
-                    f'attachment; filename="musicdock-export.zip"; filename*=UTF-8\'\'{quoted}'
+                    f'attachment; filename="cloudmusic-export.zip"; filename*=UTF-8\'\'{quoted}'
                 )
             },
         )
 
-    # ---------- iPhone 铃声工坊 (.m4r 截取与提取到电脑) ----------
+    # ---------- iPhone 铃声工坊 (.m4r 截取与提取，按用户隔离) ----------
 
     @app.get("/api/library/{item_id}/waveform")
     async def library_waveform(
@@ -912,7 +1158,8 @@ def create_app() -> FastAPI:
         bars: int = Query(72, ge=16, le=160),
     ):
         library: Library = request.app.state.library
-        item = library.get(item_id)
+        owner_id = _actor(request)["owner_id"]
+        item = library.get(item_id, owner_id=owner_id)
         if not item:
             raise HTTPException(status_code=404, detail="记录不存在")
         path = Path(item["path"])
@@ -932,18 +1179,20 @@ def create_app() -> FastAPI:
     @app.get("/api/ringtones")
     async def ringtones_list(request: Request):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
-        items = list_ringtones(save_dir)
+        items = list_ringtones(save_dir, owner_id=owner_id)
         return {
             "items": items,
-            "dir": str(ringtones_dir(save_dir)),
+            "dir": str(ringtones_dir(save_dir, owner_id=owner_id)),
             "ffmpeg": bool(ffmpeg_path()),
         }
 
     @app.post("/api/ringtones")
     async def ringtones_create(request: Request, payload: RingtoneCreateRequest):
         library: Library = request.app.state.library
-        item = library.get(payload.item_id)
+        owner_id = _actor(request)["owner_id"]
+        item = library.get(payload.item_id, owner_id=owner_id)
         if not item:
             raise HTTPException(status_code=404, detail="歌曲记录不存在")
         path = Path(item["path"])
@@ -963,6 +1212,7 @@ def create_app() -> FastAPI:
                 fade_out=payload.fade_out,
                 title=custom_title,
                 artist=artist,
+                owner_id=owner_id,
             )
         except RuntimeError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -974,14 +1224,15 @@ def create_app() -> FastAPI:
         ringtone["stream_url"] = f"/api/ringtones/{encoded_name}/stream"
         return {
             "ringtone": ringtone,
-            "dir": str(ringtones_dir(save_dir)),
+            "dir": str(ringtones_dir(save_dir, owner_id=owner_id)),
         }
 
     @app.get("/api/ringtones/{filename}/stream")
     async def ringtones_stream(request: Request, filename: str):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
-        target = resolve_ringtone_file(save_dir, filename)
+        target = resolve_ringtone_file(save_dir, filename, owner_id=owner_id)
         if not target:
             raise HTTPException(status_code=404, detail="铃声文件不存在")
         return _stream_file(target, request)
@@ -989,8 +1240,9 @@ def create_app() -> FastAPI:
     @app.get("/api/ringtones/{filename}/download")
     async def ringtones_download(request: Request, filename: str):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
-        target = resolve_ringtone_file(save_dir, filename)
+        target = resolve_ringtone_file(save_dir, filename, owner_id=owner_id)
         if not target:
             raise HTTPException(status_code=404, detail="铃声文件不存在")
         quoted = quote(target.name)
@@ -1007,8 +1259,9 @@ def create_app() -> FastAPI:
     @app.post("/api/ringtones/{filename}/reveal")
     async def ringtones_reveal(request: Request, filename: str):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
-        target = resolve_ringtone_file(save_dir, filename)
+        target = resolve_ringtone_file(save_dir, filename, owner_id=owner_id)
         if not target:
             raise HTTPException(status_code=404, detail="铃声文件不存在")
         try:
@@ -1020,8 +1273,9 @@ def create_app() -> FastAPI:
     @app.post("/api/ringtones/open-folder")
     async def ringtones_open_folder(request: Request):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
-        folder = ringtones_dir(save_dir)
+        folder = ringtones_dir(save_dir, owner_id=owner_id)
         try:
             open_folder(folder)
         except OSError as exc:
@@ -1031,8 +1285,9 @@ def create_app() -> FastAPI:
     @app.delete("/api/ringtones/{filename}")
     async def ringtones_delete(request: Request, filename: str):
         library: Library = request.app.state.library
+        owner_id = _actor(request)["owner_id"]
         save_dir = library.settings().get("save_dir", str(MUSIC_DIR))
-        target = resolve_ringtone_file(save_dir, filename)
+        target = resolve_ringtone_file(save_dir, filename, owner_id=owner_id)
         if not target:
             raise HTTPException(status_code=404, detail="铃声文件不存在")
         try:

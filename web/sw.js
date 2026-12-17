@@ -1,6 +1,6 @@
-/* CloudMusic PWA Service Worker (v3) */
+/* CloudMusic PWA Service Worker (v4) */
 
-const CACHE_NAME = "cloudmusic-shell-v3";
+const CACHE_NAME = "cloudmusic-shell-v4";
 const SHELL_ASSETS = [
   "/",
   "/manifest.webmanifest",
