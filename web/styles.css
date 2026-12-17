@@ -1765,41 +1765,53 @@ body.has-mini-player .main-canvas {
   bottom: 0;
   z-index: 45;
   height: calc(var(--tabbar-h) + var(--safe-bottom));
-  padding: 6px max(8px, var(--safe-right)) var(--safe-bottom) max(8px, var(--safe-left));
+  padding: 5px max(10px, var(--safe-right)) var(--safe-bottom) max(10px, var(--safe-left));
   background: var(--glass);
-  backdrop-filter: saturate(190%) blur(28px);
-  -webkit-backdrop-filter: saturate(190%) blur(28px);
+  backdrop-filter: saturate(195%) blur(28px);
+  -webkit-backdrop-filter: saturate(195%) blur(28px);
   border-top: 0.5px solid var(--glass-border);
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  align-items: start;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 2px;
 }
 
 .tab-item {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  height: 46px;
+  height: 44px;
+  min-width: 54px;
+  padding: 0 12px;
+  border-radius: 14px;
   color: var(--text-secondary);
   font-size: 10.5px;
   font-weight: 500;
-  transition: color 0.2s ease, transform 0.14s var(--ease-spring);
+  transition: color 0.24s ease, transform 0.14s var(--ease-spring);
 }
 
 .tab-item svg {
-  width: 22px;
-  height: 22px;
+  width: 21px;
+  height: 21px;
+  transition: transform 0.3s cubic-bezier(0.34, 1.48, 0.64, 1);
 }
 
 .tab-item.is-active {
   color: var(--accent);
   font-weight: 600;
+  padding: 0 17px;
+}
+
+.tab-item.is-active svg {
+  transform: translateY(-0.5px) scale(1.06);
 }
 
 .tab-item:active {
-  transform: scale(0.9);
+  transform: scale(0.92);
 }
 
 /* ==========================================================================
@@ -2441,22 +2453,25 @@ body.is-playing .np-artwork-box {
   .brand-icon { width: 38px; height: 38px; border-radius: 10px; }
   .sidebar-brand strong { display: block; font-size: 16px; font-weight: 700; }
   .sidebar-brand small { font-size: 11px; color: var(--text-secondary); }
-  .sidebar-nav { display: flex; flex-direction: column; gap: 3px; }
+  .sidebar-nav { position: relative; display: flex; flex-direction: column; gap: 3px; }
 
   .nav-item {
+    position: relative;
+    z-index: 2;
     height: 40px;
     padding: 0 12px;
-    border-radius: 11px;
+    border-radius: 12px;
     display: flex;
     align-items: center;
     gap: 10px;
     font-size: 14.5px;
     font-weight: 500;
     color: var(--text);
+    transition: color 0.24s ease, background 0.18s ease;
   }
   .nav-item svg { width: 19px; height: 19px; color: var(--accent); }
-  .nav-item:hover { background: var(--bg-fill); }
-  .nav-item.is-active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .nav-item:hover:not(.is-active) { background: var(--bg-fill); }
+  .nav-item.is-active { background: transparent; color: var(--accent); font-weight: 600; }
 
   .sidebar-section { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
   .sidebar-section-head { display: flex; align-items: center; justify-content: space-between; padding: 0 10px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
@@ -3081,4 +3096,290 @@ body.is-playing .np-artwork-box {
 .queue-group-head h3 {
   margin: 0;
 }
+
+/* ==========================================================================
+   菜单圆角高亮滑动底块（宽高跟随目标项 + 轻盈弹性回弹）
+   ========================================================================== */
+
+.nav-sliding-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 14px;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 20%, transparent) 0%,
+    color-mix(in srgb, var(--accent-2) 14%, transparent) 100%
+  );
+  border: 0.5px solid color-mix(in srgb, var(--accent) 28%, rgba(255, 255, 255, 0.35));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 4px 16px -3px var(--accent-soft);
+  opacity: 0;
+  will-change: transform, width, height;
+  transition:
+    transform 0.44s cubic-bezier(0.34, 1.36, 0.64, 1),
+    width 0.42s cubic-bezier(0.34, 1.36, 0.64, 1),
+    height 0.42s cubic-bezier(0.34, 1.36, 0.64, 1),
+    opacity 0.2s ease,
+    background 0.4s ease;
+}
+
+:root[data-resolved-mode="dark"] .nav-sliding-pill {
+  border-color: color-mix(in srgb, var(--accent) 34%, rgba(255, 255, 255, 0.14));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 4px 18px -2px var(--accent-soft);
+}
+
+.sidebar-nav .nav-sliding-pill {
+  border-radius: 12px;
+}
+
+.nav-sliding-pill.is-ready {
+  opacity: 1;
+}
+
+.nav-sliding-pill.no-transition {
+  transition: none !important;
+}
+
+/* 分段菜单同步支持圆角滑动高亮底 */
+.segmented-control.has-sliding-pill,
+.segmented-sm.has-sliding-pill {
+  position: relative;
+}
+
+.segmented-control.has-sliding-pill .seg-btn,
+.segmented-sm.has-sliding-pill .seg-btn {
+  position: relative;
+  z-index: 2;
+}
+
+.segmented-control.has-sliding-pill .seg-btn.is-active,
+.segmented-sm.has-sliding-pill .seg-btn.is-active {
+  background: transparent;
+  box-shadow: none;
+}
+
+.seg-sliding-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 8px;
+  background: var(--bg-solid);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  opacity: 0;
+  will-change: transform, width, height;
+  transition:
+    transform 0.42s cubic-bezier(0.34, 1.36, 0.64, 1),
+    width 0.4s cubic-bezier(0.34, 1.36, 0.64, 1),
+    height 0.4s cubic-bezier(0.34, 1.36, 0.64, 1),
+    opacity 0.18s ease;
+}
+
+.seg-sliding-pill.is-ready {
+  opacity: 1;
+}
+
+.seg-sliding-pill.no-transition {
+  transition: none !important;
+}
+
+/* ==========================================================================
+   Dashboard 数据加载动效（依次显现 + Ease Out 数值递增 + 自左向右趋势线）
+   ========================================================================== */
+
+.dash-reveal {
+  opacity: 0;
+  transform: translateY(14px) scale(0.975);
+}
+
+.dash-reveal.is-revealed {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 0.56s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.62s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dash-reveal.is-settled {
+  opacity: 1;
+  transform: none;
+  transition: transform 0.16s var(--ease-spring);
+}
+
+.trend-card {
+  padding: 13px 15px 11px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--glass-grad);
+  backdrop-filter: saturate(190%) blur(22px);
+  -webkit-backdrop-filter: saturate(190%) blur(22px);
+  border: 0.5px solid var(--glass-border);
+  box-shadow: var(--glass-specular);
+}
+
+.trend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.trend-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.trend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+
+.trend-summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-chart-wrap {
+  width: 100%;
+  height: 70px;
+}
+
+.trend-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.trend-grid-line {
+  fill: none;
+  stroke: var(--separator);
+  stroke-width: 0.65;
+  stroke-dasharray: 3 4;
+  opacity: 0.6;
+}
+
+.trend-area {
+  fill: url(#trendAreaGrad);
+  stroke: none;
+  opacity: 0;
+  transition: opacity 0.72s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.trend-area.is-drawn {
+  opacity: 1;
+}
+
+.trend-line {
+  fill: none;
+  stroke: url(#trendStrokeGrad);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 3px 8px var(--accent-glow));
+}
+
+.trend-line.is-drawing {
+  transition: stroke-dashoffset 1.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.trend-end-glow {
+  fill: var(--accent);
+  stroke: none;
+  opacity: 0;
+  transition: opacity 0.42s ease;
+}
+
+.trend-end-glow.is-shown {
+  opacity: 0.24;
+}
+
+.trend-end-dot {
+  fill: var(--accent);
+  stroke: var(--bg-solid);
+  stroke-width: 1.8;
+  opacity: 0;
+  transition: opacity 0.36s ease;
+}
+
+.trend-end-dot.is-shown {
+  opacity: 1;
+}
+
+.trend-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   无弹窗图标微动效（深浅/五色切换、红心喜欢、加入歌单对号脉冲）
+   ========================================================================== */
+
+.icon-spin-pop svg,
+.icon-spin-pop .shichen-dot {
+  animation: iconSpinPop 0.44s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes iconSpinPop {
+  0% { transform: scale(0.75) rotate(-40deg); }
+  60% { transform: scale(1.22) rotate(12deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.is-heart-pop {
+  animation: heartPop 0.46s cubic-bezier(0.34, 1.65, 0.64, 1);
+}
+
+.is-heart-pop svg {
+  filter: drop-shadow(0 0 8px var(--accent-glow));
+}
+
+@keyframes heartPop {
+  0% { transform: scale(0.82); }
+  45% { transform: scale(1.36); }
+  75% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+.is-added-pop {
+  color: var(--accent) !important;
+  animation: addedPop 0.44s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.is-added-pop svg {
+  filter: drop-shadow(0 0 8px var(--accent-glow));
+}
+
+@keyframes addedPop {
+  0% { transform: scale(0.8); }
+  55% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-reveal { opacity: 1; transform: none; }
+  .nav-sliding-pill, .seg-sliding-pill, .trend-line, .trend-area { transition: none !important; }
+}
+
 

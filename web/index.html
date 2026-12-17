@@ -61,6 +61,7 @@
     <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h3.5A4.5 4.5 0 0 0 21 8.5C21 5.4 17 3 12 3z"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="10.5" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="7.5" r="1" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.8-3.6 3.5-5.5 7-5.5s6.2 1.9 7 5.5"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.6-3 7.9-7 9.5-4-1.6-7-4.9-7-9.5V6l7-3z"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.2 14.5A8.2 8.2 0 1 1 9.5 3.8a6.8 6.8 0 0 0 10.7 10.7z"/></symbol>
   </svg>
 
   <div class="app-shell">
@@ -74,7 +75,8 @@
         </div>
       </div>
 
-      <nav class="sidebar-nav">
+      <nav class="sidebar-nav" id="sidebarNav">
+        <span class="nav-sliding-pill" id="sidebarSlidingPill" aria-hidden="true"></span>
         <button class="nav-item is-active" data-view="home" type="button">
           <svg><use href="#i-home"/></svg><span>主页</span>
         </button>
@@ -170,25 +172,57 @@
           <button class="btn-apple-sm" id="openPwaGuideBtn" type="button">安装</button>
         </div>
 
-        <!-- 极简 4 格数据条 -->
+        <!-- 极简 4 格核心指标（页面进入依次显现，Ease Out 平滑递增） -->
         <div class="stats-grid" id="homeStatsGrid">
-          <button class="stat-card" type="button" data-view="library">
+          <button class="stat-card dash-reveal" data-dash-reveal="0" type="button" data-view="library">
             <strong class="stat-value" id="statCount">0</strong>
             <span class="stat-label">曲库</span>
           </button>
-          <button class="stat-card" type="button" id="statLosslessCard">
+          <button class="stat-card dash-reveal" data-dash-reveal="1" type="button" id="statLosslessCard">
             <strong class="stat-value accent-text" id="statLossless">0</strong>
             <span class="stat-label">无损</span>
           </button>
-          <button class="stat-card" type="button" data-view="playlists">
+          <button class="stat-card dash-reveal" data-dash-reveal="2" type="button" data-view="playlists">
             <strong class="stat-value" id="statPlaylists">0</strong>
             <span class="stat-label">歌单</span>
           </button>
-          <button class="stat-card" type="button" id="statRingtonesCard">
+          <button class="stat-card dash-reveal" data-dash-reveal="3" type="button" id="statRingtonesCard">
             <strong class="stat-value" id="statRingtones">0</strong>
             <span class="stat-label">铃声</span>
           </button>
         </div>
+
+        <!-- 极简液态玻璃趋势图（依次出现，趋势线自左向右平滑绘制并保持稳定） -->
+        <section class="trend-card dash-reveal" id="homeTrendCard" data-dash-reveal="4" aria-label="曲库趋势">
+          <div class="trend-head">
+            <div class="trend-title-wrap">
+              <span class="trend-dot"></span>
+              <strong>曲库趋势</strong>
+            </div>
+            <span class="trend-summary" id="homeTrendSummary">近 7 日</span>
+          </div>
+          <div class="trend-chart-wrap">
+            <svg class="trend-svg" id="homeTrendSvg" viewBox="0 0 320 72" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="trendAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.30"/>
+                  <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.0"/>
+                </linearGradient>
+                <linearGradient id="trendStrokeGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="var(--accent-2)"/>
+                  <stop offset="55%" stop-color="var(--accent)"/>
+                  <stop offset="100%" stop-color="var(--accent-2)"/>
+                </linearGradient>
+              </defs>
+              <path class="trend-grid-line" d="M0 18 H320 M0 40 H320 M0 62 H320" />
+              <path class="trend-area" id="homeTrendArea" d="" />
+              <path class="trend-line" id="homeTrendLine" d="" />
+              <circle class="trend-end-glow" id="homeTrendDotGlow" cx="0" cy="0" r="8" />
+              <circle class="trend-end-dot" id="homeTrendDot" cx="0" cy="0" r="3.4" />
+            </svg>
+          </div>
+          <div class="trend-axis" id="homeTrendAxis"></div>
+        </section>
 
         <!-- 精简快捷操作胶囊 -->
         <div class="quick-pills" aria-label="快捷操作">
@@ -600,8 +634,9 @@
       </div>
     </div>
 
-    <!-- 底部毛玻璃 Tab Bar（iPhone / iPad 竖屏 / Android / 鸿蒙） -->
-    <nav class="tabbar" aria-label="底部导航">
+    <!-- 底部毛玻璃 Tab Bar（当前项圆角玻璃高亮底随切换丝滑回弹滑动） -->
+    <nav class="tabbar" id="mainTabbar" aria-label="底部导航">
+      <span class="nav-sliding-pill" id="tabbarSlidingPill" aria-hidden="true"></span>
       <button class="tab-item is-active" data-view="home" type="button">
         <svg><use href="#i-home"/></svg><span>主页</span>
       </button>
@@ -800,7 +835,7 @@
   <!-- 顶部灵动胶囊 Toast -->
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
-  <audio id="audio" preload="metadata" playsinline crossorigin="anonymous"></audio>
+  <audio id="audio" preload="auto" playsinline webkit-playsinline x-webkit-airplay="allow"></audio>
   <script src="/static/app.js" defer></script>
 </body>
 </html>
