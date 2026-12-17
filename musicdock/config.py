@@ -16,8 +16,8 @@ from pathlib import Path
 
 from ._version import __version__
 
-APP_NAME = "MusicDock"
-APP_CN = "音乐坞"
+APP_NAME = "CloudMusic"
+APP_CN = "CloudMusic"
 VERSION = __version__
 
 

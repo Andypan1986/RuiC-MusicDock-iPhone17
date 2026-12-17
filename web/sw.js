@@ -1,6 +1,6 @@
-/* MusicDock PWA Service Worker：缓存核心外壳，音频与 API 始终直连本地服务。 */
+/* CloudMusic PWA Service Worker (v3) */
 
-const CACHE_NAME = "musicdock-shell-v2";
+const CACHE_NAME = "cloudmusic-shell-v3";
 const SHELL_ASSETS = [
   "/",
   "/manifest.webmanifest",
@@ -34,7 +34,6 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
-  // Network-first for HTML & app shell so updates apply immediately, fallback to cache if offline
   event.respondWith(
     fetch(request)
       .then((response) => {

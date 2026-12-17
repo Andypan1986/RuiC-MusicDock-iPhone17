@@ -286,10 +286,201 @@ async function ensureAuthenticated() {
   });
 }
 
+/* ---------- 《黄帝内经》十二时辰 · 五色主题引擎 ---------- */
+
+const WUXING_THEMES = {
+  qing: { key: "qing", name: "青", element: "木", hours: "寅卯辰", lightBg: "#eff7f5", darkBg: "#000a09", rgb: "45, 212, 191" },
+  chi:  { key: "chi",  name: "赤", element: "火", hours: "巳午",   lightBg: "#faf3f4", darkBg: "#090203", rgb: "255, 55, 95" },
+  huang:{ key: "huang",name: "黄", element: "土", hours: "未申",   lightBg: "#faf6ee", darkBg: "#090701", rgb: "255, 184, 48" },
+  bai:  { key: "bai",  name: "白", element: "金", hours: "酉戌",   lightBg: "#f4f6f8", darkBg: "#050608", rgb: "226, 232, 240" },
+  hei:  { key: "hei",  name: "黑", element: "水", hours: "亥子丑", lightBg: "#eef2f7", darkBg: "#000000", rgb: "125, 168, 232" },
+};
+
+const SHICHEN_MAP = [
+  { name: "子时", color: "hei",   hours: [23, 0] },
+  { name: "丑时", color: "hei",   hours: [1, 2] },
+  { name: "寅时", color: "qing",  hours: [3, 4] },
+  { name: "卯时", color: "qing",  hours: [5, 6] },
+  { name: "辰时", color: "qing",  hours: [7, 8] },
+  { name: "巳时", color: "chi",   hours: [9, 10] },
+  { name: "午时", color: "chi",   hours: [11, 12] },
+  { name: "未时", color: "huang", hours: [13, 14] },
+  { name: "申时", color: "huang", hours: [15, 16] },
+  { name: "酉时", color: "bai",   hours: [17, 18] },
+  { name: "戌时", color: "bai",   hours: [19, 20] },
+  { name: "亥时", color: "hei",   hours: [21, 22] },
+];
+
+let deferredInstallPrompt = null;
+state.wuxing = localStorage.getItem("cloudmusic.wuxing") || "auto";
+
+function getCurrentShichen() {
+  const h = new Date().getHours();
+  return SHICHEN_MAP.find((s) => s.hours.includes(h)) || SHICHEN_MAP[6];
+}
+
+function resolveWuxingKey() {
+  if (state.wuxing && state.wuxing !== "auto" && WUXING_THEMES[state.wuxing]) {
+    return state.wuxing;
+  }
+  return getCurrentShichen().color;
+}
+
+function applyTheme(theme = state.theme) {
+  state.theme = theme;
+  localStorage.setItem("musicdock.theme", theme);
+
+  const shichen = getCurrentShichen();
+  const wuxingKey = resolveWuxingKey();
+  const wx = WUXING_THEMES[wuxingKey] || WUXING_THEMES.chi;
+
+  // 在「自动深浅 + 亥/子/丑（黑）」夜间自动切入纯黑护眼 OLED
+  const sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const resolvedMode =
+    theme === "dark"
+      ? "dark"
+      : theme === "light"
+        ? "light"
+        : wuxingKey === "hei" || sysDark
+          ? "dark"
+          : "light";
+
+  document.documentElement.setAttribute("data-wuxing", wuxingKey);
+  document.documentElement.setAttribute("data-resolved-mode", resolvedMode);
+  if (resolvedMode === "dark") {
+    document.documentElement.setAttribute("data-theme", "dark");
+  } else {
+    document.documentElement.setAttribute("data-theme", "light");
+  }
+
+  const metaColor = $("#metaThemeColor");
+  if (metaColor) {
+    metaColor.setAttribute("content", resolvedMode === "dark" ? wx.darkBg : wx.lightBg);
+  }
+
+  const label = state.wuxing === "auto"
+    ? `${shichen.name} · ${wx.name}`
+    : `${wx.name} · ${wx.element}`;
+  if ($("#shichenLabel")) $("#shichenLabel").textContent = label;
+  if ($("#sidebarShichen")) $("#sidebarShichen").textContent = `${shichen.name} · ${wx.name}（${wx.element}）`;
+  if ($("#settingsWuxingSub")) {
+    $("#settingsWuxingSub").textContent =
+      state.wuxing === "auto" ? `自动 · 当前${shichen.name}（${wx.name}）` : `已固定 · ${wx.name}（${wx.element}）`;
+  }
+
+  $$("#themeSegment .seg-btn").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.theme === theme);
+  });
+}
+
+function setWuxingPreference(key) {
+  state.wuxing = key;
+  localStorage.setItem("cloudmusic.wuxing", key);
+  applyTheme(state.theme);
+}
+
+function openWuxingModal() {
+  const shichen = getCurrentShichen();
+  const autoChecked = state.wuxing === "auto";
+  const activeKey = resolveWuxingKey();
+
+  const autoToggle = el("input", {
+    type: "checkbox",
+    class: "ios-switch",
+    checked: autoChecked,
+  });
+  autoToggle.addEventListener("change", () => {
+    setWuxingPreference(autoToggle.checked ? "auto" : activeKey);
+    openWuxingModal();
+  });
+
+  const grid = el("div", { class: "wuxing-grid" });
+  for (const key of ["qing", "chi", "huang", "bai", "hei"]) {
+    const wx = WUXING_THEMES[key];
+    const isSel = activeKey === key;
+    grid.append(
+      el(
+        "button",
+        {
+          type: "button",
+          class: `wuxing-orb-btn${isSel ? " is-active" : ""}`,
+          onClick: () => {
+            setWuxingPreference(key);
+            toast(`已切换五色 · ${wx.name}`, `${wx.element}行 · ${wx.hours}`);
+            openWuxingModal();
+          },
+        },
+        el("span", { class: `wuxing-orb orb-${key}` }),
+        el("strong", { text: wx.name }),
+        el("span", { text: wx.hours })
+      )
+    );
+  }
+
+  const body = el(
+    "div",
+    {},
+    el(
+      "label",
+      { class: "rt-fade-row", style: "margin-bottom:4px" },
+      el(
+        "span",
+        {},
+        el("strong", { style: "display:block;font-size:14.5px", text: "随十二时辰自动流转" }),
+        el("small", { style: "font-size:12px;color:var(--text-secondary)", text: `当前 ${shichen.name} · ${WUXING_THEMES[shichen.color].name}（${WUXING_THEMES[shichen.color].element}）` })
+      ),
+      autoToggle
+    ),
+    grid,
+    el("p", {
+      style: "margin:4px 0 0;font-size:12px;color:var(--text-secondary);text-align:center",
+      text: "《黄帝内经》五色：青（木）· 赤（火）· 黄（土）· 白（金）· 黑（水）",
+    })
+  );
+
+  openModal(
+    "十二时辰 · 五色主题",
+    body,
+    el("button", { class: "btn-apple-primary", type: "button", text: "完成", onClick: closeModal })
+  );
+}
+
+function openDonateModal() {
+  const body = el(
+    "div",
+    { class: "donate-card" },
+    el("img", { src: "/static/icons/donate-qr.jpg", alt: "微信收款码", class: "donate-qr-img" }),
+    el("p", { text: "感谢支持 CloudMusic · 长按或扫码赞赏" })
+  );
+  openModal(
+    "赞赏支持",
+    body,
+    el("button", { class: "btn-apple-primary", type: "button", text: "关闭", onClick: closeModal })
+  );
+}
+
 async function init() {
   applyTheme(state.theme);
+  setInterval(() => {
+    if (state.wuxing === "auto") applyTheme(state.theme);
+  }, 60_000);
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+      if (state.theme === "auto") applyTheme("auto");
+    });
+  }
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (!isStandalone()) {
+      $("#pwaBanner").hidden = false;
+      const hint = $("#pwaBannerHint");
+      if (hint) hint.textContent = "支持一键安装到桌面";
+    }
+  });
+
   registerServiceWorker();
-  updateGreeting();
   if (!isStandalone()) {
     $("#pwaBanner").hidden = false;
   }
@@ -320,26 +511,6 @@ function registerServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
-}
-
-function updateGreeting() {
-  const hour = new Date().getHours();
-  const text =
-    hour < 6 ? "深夜静听" : hour < 12 ? "早上好" : hour < 18 ? "下午好" : "晚上好";
-  $("#homeGreeting").textContent = `${text} · iPhone 17 音乐工作台`;
-}
-
-function applyTheme(theme) {
-  state.theme = theme;
-  localStorage.setItem("musicdock.theme", theme);
-  if (theme === "auto") {
-    document.documentElement.removeAttribute("data-theme");
-  } else {
-    document.documentElement.setAttribute("data-theme", theme);
-  }
-  $$("#themeSegment .seg-btn").forEach((btn) => {
-    btn.classList.toggle("is-active", btn.dataset.theme === theme);
-  });
 }
 
 async function refreshAllData() {
@@ -459,10 +630,10 @@ function bindEvents() {
   $("#homeRingtoneBtn").addEventListener("click", openRingtoneStudioModal);
   $("#homeManageRingtonesBtn").addEventListener("click", openRingtoneStudioModal);
   $("#sidebarRingtoneBtn").addEventListener("click", openRingtoneStudioModal);
+  $("#statRingtonesCard").addEventListener("click", openRingtoneStudioModal);
   $("#homeNewPlaylistBtn").addEventListener("click", () => openCreatePlaylistModal());
   $("#sidebarNewPlaylist").addEventListener("click", () => openCreatePlaylistModal());
   $("#createPlaylistBtn").addEventListener("click", () => openCreatePlaylistModal());
-  $("#homeImportExtBtn").addEventListener("click", openExternalPlaylistModal);
   $("#playlistImportBtn").addEventListener("click", openExternalPlaylistModal);
   $("#playlistsImportExtBtn").addEventListener("click", openExternalPlaylistModal);
   $("#homeExportFilesBtn").addEventListener("click", openBatchExportDialog);
@@ -473,12 +644,14 @@ function bindEvents() {
     renderLibrary();
     switchView("library");
   });
-  $("#statItunesCard").addEventListener("click", () => switchView("settings"));
 
-  // PWA / iPhone 连接弹窗
-  $("#homeIphoneBtn").addEventListener("click", openIphoneGuideModal);
+  // 十二时辰五色主题 & 赞赏码 & 跨平台安装
+  $("#shichenPill").addEventListener("click", openWuxingModal);
+  $("#settingsWuxingBtn").addEventListener("click", openWuxingModal);
+  $("#homeDonateBtn").addEventListener("click", openDonateModal);
+  $("#sidebarDonateBtn").addEventListener("click", openDonateModal);
+  $("#settingsDonateBtn").addEventListener("click", openDonateModal);
   $("#openPwaGuideBtn").addEventListener("click", openIphoneGuideModal);
-  $("#sidebarIphoneBtn").addEventListener("click", openIphoneGuideModal);
   $("#settingsPwaBtn").addEventListener("click", openIphoneGuideModal);
 
   // 下载队列抽屉
@@ -690,7 +863,6 @@ async function loadSources() {
     if (!state.enabled.size && state.sources.length) state.enabled.add(state.sources[0].key);
     renderSourceFilter();
     renderSourceNotes();
-    $("#homeSourcesSummary").textContent = `${state.enabled.size} / ${state.sources.length} 个音源已启用`;
   } catch (err) {
     toast("音源加载失败", err.message, "error");
   }
@@ -727,7 +899,7 @@ function renderSourceNotes() {
         {},
         el("span", { class: "dot", style: `--c:${safeColor(s.accent)}` }),
         el("span", { class: "name", text: s.name }),
-        el("span", { class: "note", text: s.note || (s.supports_lossless ? "支持无损" : "公开音源") })
+        el("span", { class: "note", text: s.supports_lossless ? "支持无损" : "标准音质" })
       )
     );
   }
@@ -745,7 +917,6 @@ function toggleSource(key) {
   }
   localStorage.setItem("musicdock.sources", JSON.stringify([...state.enabled]));
   renderSourceFilter();
-  $("#homeSourcesSummary").textContent = `${state.enabled.size} / ${state.sources.length} 个音源已启用`;
 }
 
 async function loadSettings() {
@@ -760,7 +931,7 @@ async function loadSettings() {
     $("#itunesAutoToggle").checked = Boolean(s.itunes_auto_import);
     $("#itunesDir").value = s.itunes_dir || "";
     $("#appleExportCompat").value = s.apple_export_compat || "apple";
-    $("#versionText").textContent = `MusicDock v${s.version} · Apple UI`;
+    $("#versionText").textContent = `CloudMusic v${s.version}`;
     if (!localStorage.getItem("musicdock.quality")) {
       state.quality = s.quality_pref || "lossless";
     }
@@ -777,24 +948,18 @@ function renderNetworkAndItunesSettings() {
     const badge = $("#itunesEnvBadge");
     const sum = $("#itunesEnvSummary");
     if (st.auto_add_dir) {
-      badge.textContent = st.supports_alac ? "直连 · ALAC" : "直连就绪";
+      badge.textContent = st.supports_alac ? "直连 · ALAC" : "直连";
       badge.className = "status-tag is-ok";
-      sum.textContent = `已检测到自动导入目录：${st.auto_add_dir}`;
-      $("#statItunesState").textContent = "已直连";
-      $("#statItunesSub").textContent = st.supports_alac ? "FLAC→ALAC 无损" : "MP3/M4A 直导";
+      sum.textContent = st.auto_add_dir;
     } else {
-      badge.textContent = st.supports_alac ? "导出包 · ALAC" : "导出包模式";
+      badge.textContent = st.supports_alac ? "ALAC 就绪" : "导出包";
       badge.className = "status-tag";
-      sum.textContent = st.supports_alac
-        ? "支持无损转 ALAC (.m4a) 并生成 iTunes 兼容包"
-        : "支持生成 iTunes 兼容包（安装 ffmpeg 可无损转 ALAC）";
-      $("#statItunesState").textContent = "打包就绪";
-      $("#statItunesSub").textContent = "支持导出/拖入 iTunes";
+      sum.textContent = st.supports_alac ? "支持 FLAC 无损转 ALAC" : "支持导出兼容包";
     }
   }
   const lan = state.network?.lan?.[0]?.url;
-  if (lan) {
-    $("#settingsLanUrl").textContent = `局域网地址：${lan}`;
+  if (lan && $("#settingsLanUrl")) {
+    $("#settingsLanUrl").textContent = "iPhone / iPad / 安卓 / 鸿蒙";
   }
 }
 
@@ -817,11 +982,7 @@ async function saveSettings(e) {
     state.settings = { ...(state.settings || {}), ...updated };
     state.itunesStatus = updated.itunes_status || state.itunesStatus;
     renderNetworkAndItunesSettings();
-    toast(
-      "设置已保存",
-      updated.restart_required ? "并发数将在下次重启服务后生效。" : "新配置已立即生效。",
-      "success"
-    );
+    toast("已保存", "", "success");
   } catch (err) {
     toast("保存失败", err.message, "error");
   }
@@ -830,7 +991,7 @@ async function saveSettings(e) {
 async function openMusicFolder() {
   try {
     await api("/api/open-folder", { method: "POST" });
-    toast("已打开下载目录");
+    toast("已打开目录");
   } catch (err) {
     toast("无法打开目录", err.message, "error");
   }
@@ -853,12 +1014,12 @@ function syncLibrarySegment() {
 function renderHome() {
   const st = state.libraryStats;
   $("#statCount").textContent = String(st.count || 0);
-  $("#statSize").textContent = fmtBytes(st.size || 0);
   $("#statLossless").textContent = String(st.lossless_count || 0);
   $("#statPlaylists").textContent = String(st.playlists_count || 0);
-  $("#statFavorites").textContent = `${st.favorites_count || 0} 首喜欢`;
+  if ($("#statRingtones")) {
+    $("#statRingtones").textContent = String((state.ringtones?.items || []).length);
+  }
 
-  // 最近添加
   const recentRail = $("#homeRecentRail");
   recentRail.replaceChildren();
   const recent = state.library.slice(0, 12);
@@ -868,8 +1029,8 @@ function renderHome() {
         "div",
         { class: "empty-box", style: "width:100%" },
         icon("library"),
-        el("strong", { text: "还没有下载歌曲" }),
-        el("p", { text: "在上方搜索歌曲并下载，即可在此播放、建歌单、导入 iTunes 或导出到 iPhone 文件。" })
+        el("strong", { text: "暂无曲目" }),
+        el("button", { class: "btn-apple-sm", type: "button", text: "去搜歌", onClick: () => switchView("search") })
       )
     );
   } else {
@@ -2256,51 +2417,74 @@ function closeQueueSheet() {
 
 /* ---------- iPhone 17 主屏幕安装指南 & 局域网连接弹窗 ---------- */
 
-function openIphoneGuideModal() {
-  const lanList = state.network?.lan || [{ ip: "127.0.0.1", url: location.origin }];
-  const primaryUrl = lanList[0]?.url || location.origin;
+async function openIphoneGuideModal() {
+  if (deferredInstallPrompt) {
+    try {
+      deferredInstallPrompt.prompt();
+      const res = await deferredInstallPrompt.userChoice;
+      if (res?.outcome === "accepted") {
+        $("#pwaBanner").hidden = true;
+        toast("正在安装 CloudMusic", "", "success");
+      }
+      deferredInstallPrompt = null;
+      return;
+    } catch {
+      /* 回落到引导面板 */
+    }
+  }
 
-  const urlNodes = lanList.map((entry) =>
+  const ua = navigator.userAgent || "";
+  const isHarmony = /HarmonyOS|HMSCore|HuaweiBrowser/i.test(ua);
+  const isAndroid = /Android/i.test(ua) && !isHarmony;
+  const steps = isIOS()
+    ? [
+        guideStep("1", "用 Safari 打开本页", "支持各型号 iPhone 与 iPad"),
+        guideStep("2", "点底部「分享」→「添加到主屏幕」", "桌面图标全屏独立运行"),
+      ]
+    : isHarmony
+      ? [
+          guideStep("1", "点浏览器底部「菜单 / ⋮」", "鸿蒙浏览器 / 华为浏览器"),
+          guideStep("2", "选择「添加至桌面 / 安装应用」", "桌面图标全屏独立运行"),
+        ]
+      : isAndroid
+        ? [
+            guideStep("1", "点浏览器右上角「⋮」菜单", "Chrome / Edge / 系统浏览器"),
+            guideStep("2", "选择「安装应用 / 添加到主屏幕」", "桌面图标全屏独立运行"),
+          ]
+        : [
+            guideStep("1", "iPhone / iPad", "Safari 分享 → 添加到主屏幕"),
+            guideStep("2", "安卓 / 鸿蒙", "浏览器菜单 → 安装应用 / 添加至桌面"),
+          ];
+
+  const body = el(
+    "div",
+    {},
+    el("div", { class: "guide-steps" }, ...steps),
     el(
       "div",
-      { class: "lan-url-box" },
-      el("span", { text: entry.url }),
+      { class: "lan-url-box", style: "margin-top:12px" },
+      el("span", { text: location.origin }),
       el("button", {
         type: "button",
         class: "btn-apple-sm",
-        text: "复制",
+        text: "复制链接",
         onClick: async () => {
           try {
-            await navigator.clipboard.writeText(entry.url);
-            toast("已复制地址", entry.url, "success");
+            await navigator.clipboard.writeText(location.origin);
+            toast("已复制链接", "", "success");
           } catch {
-            toast("请手动复制", entry.url);
+            toast("请手动复制", location.origin);
           }
         },
       })
     )
   );
 
-  const body = el(
-    "div",
-    {},
-    el("p", {
-      style: "margin:0 0 10px;font-size:13.5px;color:var(--text-secondary)",
-      text: isStandalone()
-        ? "当前已运行在 iPhone 独立主屏幕 App 模式！"
-        : "将 MusicDock 添加到 iPhone 17 主屏幕后，将获得无地址栏的全屏原生 Apple Music 体验：",
-    }),
-    el(
-      "div",
-      { class: "guide-steps" },
-      guideStep("1", "用 iPhone 17 Safari 打开服务地址", `确保手机与主机在同一 Wi-Fi，用 Safari 访问下方局域网地址（${primaryUrl}）。`),
-      guideStep("2", "轻点底部「分享」图标 (↑)", "在 Safari 底部工具栏点击中间的向上箭头分享按钮。"),
-      guideStep("3", "选择「添加到主屏幕」", "点击「添加到主屏幕」→ 右上角「添加」，桌面上就会出现红白音符图标，点击即可全屏运行。")
-    ),
-    el("div", { style: "margin-top:14px" }, el("strong", { style: "display:block;font-size:13px;margin-bottom:6px", text: "本机局域网连接地址" }), ...urlNodes)
+  openModal(
+    "添加到主屏幕",
+    body,
+    el("button", { class: "btn-apple-primary", type: "button", text: "完成", onClick: closeModal })
   );
-
-  openModal("iPhone 17 主屏幕与局域网连接", body, el("button", { class: "btn-apple-primary", type: "button", text: "知道了", onClick: closeModal }));
 }
 
 function guideStep(num, title, desc) {
@@ -2559,16 +2743,177 @@ function updatePlayerTimeUI() {
   syncLyricsHighlight(now);
 }
 
+/* ---------- 全屏沉浸式音频律动视觉引擎 (Aurora + Spectrum) ---------- */
+
+const visualEngine = {
+  ctx: null,
+  analyser: null,
+  sourceNode: null,
+  data: null,
+  rafId: 0,
+  phase: 0,
+};
+
+function ensureAudioVisualizer() {
+  if (visualEngine.analyser) {
+    if (visualEngine.ctx && visualEngine.ctx.state === "suspended") {
+      visualEngine.ctx.resume().catch(() => {});
+    }
+    return;
+  }
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  try {
+    const audio = $("#audio");
+    const ctx = new AudioCtx();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 128;
+    analyser.smoothingTimeConstant = 0.82;
+    const src = ctx.createMediaElementSource(audio);
+    src.connect(analyser);
+    analyser.connect(ctx.destination);
+    visualEngine.ctx = ctx;
+    visualEngine.analyser = analyser;
+    visualEngine.sourceNode = src;
+    visualEngine.data = new Uint8Array(analyser.frequencyBinCount);
+  } catch {
+    /* 若设备受限则使用丝滑谐波律动兜底 */
+  }
+}
+
+function startVisualizer() {
+  if (visualEngine.rafId) return;
+  ensureAudioVisualizer();
+
+  const auroraCanvas = $("#npAuroraCanvas");
+  const specCanvas = $("#npSpectrum");
+  const glowEl = $("#npArtworkGlow");
+  const aCtx = auroraCanvas ? auroraCanvas.getContext("2d") : null;
+  const sCtx = specCanvas ? specCanvas.getContext("2d") : null;
+
+  const draw = () => {
+    if (!state.player.npOpen) {
+      visualEngine.rafId = 0;
+      return;
+    }
+    const audio = $("#audio");
+    const playing = !audio.paused && !audio.ended;
+    visualEngine.phase += playing ? 0.035 : 0.008;
+
+    const wx = WUXING_THEMES[resolveWuxingKey()] || WUXING_THEMES.chi;
+    const rgb = wx.rgb;
+
+    let bass = 0;
+    const bars = 36;
+    const levels = new Float32Array(bars);
+    let hasRealSignal = false;
+
+    if (playing && visualEngine.analyser && visualEngine.data) {
+      visualEngine.analyser.getByteFrequencyData(visualEngine.data);
+      for (let i = 0; i < 6; i += 1) bass += visualEngine.data[i];
+      bass /= 6 * 255;
+      if (bass > 0.01) hasRealSignal = true;
+      for (let i = 0; i < bars; i += 1) {
+        const idx = Math.min(visualEngine.data.length - 1, Math.floor((i / bars) * 42));
+        levels[i] = visualEngine.data[idx] / 255;
+      }
+    }
+
+    if (!hasRealSignal) {
+      // 柔和的谐波呼吸律动（兼容所有 iOS/安卓/鸿蒙流媒体）
+      bass = playing ? 0.34 + 0.22 * Math.sin(visualEngine.phase * 2.1) : 0.08;
+      for (let i = 0; i < bars; i += 1) {
+        const center = 1 - Math.abs((i - (bars - 1) / 2) / (bars / 2));
+        const wave =
+          0.5 +
+          0.32 * Math.sin(visualEngine.phase * 2.6 + i * 0.42) +
+          0.18 * Math.cos(visualEngine.phase * 1.7 - i * 0.28);
+        levels[i] = playing ? Math.max(0.08, center * wave * 0.88) : 0.07;
+      }
+    }
+
+    // 1. 封面后呼吸光环
+    if (glowEl) {
+      const scale = 0.88 + bass * 0.36;
+      glowEl.style.transform = `scale(${scale.toFixed(3)})`;
+      glowEl.style.opacity = String((0.24 + bass * 0.42).toFixed(2));
+    }
+
+    // 2. 全屏流体极光画布
+    if (aCtx && auroraCanvas) {
+      const w = auroraCanvas.clientWidth || 400;
+      const h = auroraCanvas.clientHeight || 800;
+      if (auroraCanvas.width !== w || auroraCanvas.height !== h) {
+        auroraCanvas.width = w;
+        auroraCanvas.height = h;
+      }
+      aCtx.clearRect(0, 0, w, h);
+      const t = visualEngine.phase;
+      const orbs = [
+        { x: w * (0.28 + 0.14 * Math.sin(t * 0.7)), y: h * (0.28 + 0.08 * Math.cos(t * 0.6)), r: Math.max(w, h) * (0.34 + bass * 0.12), a: 0.24 + bass * 0.16 },
+        { x: w * (0.74 + 0.12 * Math.cos(t * 0.5)), y: h * (0.52 + 0.1 * Math.sin(t * 0.8)), r: Math.max(w, h) * (0.32 + bass * 0.1), a: 0.18 + bass * 0.14 },
+      ];
+      for (const orb of orbs) {
+        const g = aCtx.createRadialGradient(orb.x, orb.y, 0, orb.x, orb.y, orb.r);
+        g.addColorStop(0, `rgba(${rgb}, ${orb.a.toFixed(3)})`);
+        g.addColorStop(1, "rgba(0, 0, 0, 0)");
+        aCtx.fillStyle = g;
+        aCtx.fillRect(0, 0, w, h);
+      }
+    }
+
+    // 3. 36 段苹果风格圆角音频频谱
+    if (sCtx && specCanvas && state.player.npTab === "artwork") {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cw = specCanvas.clientWidth || 320;
+      const ch = specCanvas.clientHeight || 40;
+      if (specCanvas.width !== Math.round(cw * dpr) || specCanvas.height !== Math.round(ch * dpr)) {
+        specCanvas.width = Math.round(cw * dpr);
+        specCanvas.height = Math.round(ch * dpr);
+      }
+      sCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      sCtx.clearRect(0, 0, cw, ch);
+
+      const gap = 4;
+      const barW = Math.max(2.5, (cw - gap * (bars - 1)) / bars);
+      for (let i = 0; i < bars; i += 1) {
+        const v = levels[i];
+        const barH = Math.max(4, v * (ch - 4));
+        const x = i * (barW + gap);
+        const y = (ch - barH) / 2;
+        const alpha = 0.35 + v * 0.65;
+        sCtx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+        sCtx.beginPath();
+        sCtx.roundRect(x, y, barW, barH, barW / 2);
+        sCtx.fill();
+      }
+    }
+
+    visualEngine.rafId = requestAnimationFrame(draw);
+  };
+
+  visualEngine.rafId = requestAnimationFrame(draw);
+}
+
+function stopVisualizer() {
+  if (visualEngine.rafId) {
+    cancelAnimationFrame(visualEngine.rafId);
+    visualEngine.rafId = 0;
+  }
+}
+
 function openNowPlaying() {
   if (!state.player.current) return;
   state.player.npOpen = true;
   $("#nowPlayingSheet").classList.add("is-open");
   $("#nowPlayingSheet").setAttribute("aria-hidden", "false");
   document.body.style.overflow = "hidden";
+  startVisualizer();
 }
 
 function closeNowPlaying() {
   state.player.npOpen = false;
+  stopVisualizer();
   $("#nowPlayingSheet").classList.remove("is-open");
   $("#nowPlayingSheet").setAttribute("aria-hidden", "true");
   document.body.style.overflow = "";
@@ -2731,7 +3076,7 @@ function updateMediaSession(entry) {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: entry.title,
       artist: entry.artist_text,
-      album: entry.album || "MusicDock",
+      album: entry.album || "CloudMusic",
       artwork,
     });
     navigator.mediaSession.setActionHandler("play", () => $("#audio").play().catch(() => {}));
@@ -2776,6 +3121,7 @@ function fmtPreciseTime(sec) {
 
 function renderHomeRingtones() {
   const box = $("#homeRingtonesList");
+  const sec = $("#homeRingtonesSection");
   if (!box) return;
   const items = state.ringtones?.items || [];
   const badge = $("#sidebarRingtoneCount");
@@ -2783,25 +3129,15 @@ function renderHomeRingtones() {
     badge.hidden = items.length === 0;
     badge.textContent = String(items.length);
   }
+  if ($("#statRingtones")) {
+    $("#statRingtones").textContent = String(items.length);
+  }
   box.replaceChildren();
   if (!items.length) {
-    box.append(
-      el(
-        "div",
-        { class: "empty-box", style: "padding:24px 16px" },
-        icon("bell"),
-        el("strong", { text: "还没有制作 iPhone 铃声" }),
-        el("p", { text: "把喜欢的歌曲截取 1–40 秒高潮片段，一键转为原生 .m4r 并提取到电脑。" }),
-        el("button", {
-          type: "button",
-          class: "btn-apple-sm",
-          text: "打开铃声工坊",
-          onClick: openRingtoneStudioModal,
-        })
-      )
-    );
+    if (sec) sec.hidden = true;
     return;
   }
+  if (sec) sec.hidden = false;
   items.slice(0, 5).forEach((rt) => {
     box.append(makeRingtoneRow(rt));
   });

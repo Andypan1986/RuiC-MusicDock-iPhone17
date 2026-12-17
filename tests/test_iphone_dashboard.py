@@ -43,7 +43,7 @@ def test_pwa_and_dashboard_endpoints():
         assert manifest.status_code == 200
         data = manifest.json()
         assert data["display"] == "standalone"
-        assert data["name"].startswith("MusicDock")
+        assert data["name"] == "CloudMusic"
 
         sw = client.get("/sw.js")
         assert sw.status_code == 200
@@ -52,6 +52,10 @@ def test_pwa_and_dashboard_endpoints():
         icon = client.get("/apple-touch-icon.png")
         assert icon.status_code == 200
         assert icon.content.startswith(b"\x89PNG")
+
+        qr = client.get("/static/icons/donate-qr.jpg")
+        assert qr.status_code == 200
+        assert qr.content.startswith(b"\xff\xd8\xff")
 
         dash = client.get("/api/dashboard")
         assert dash.status_code == 200

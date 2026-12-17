@@ -3,22 +3,25 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" id="metaThemeColor" content="#F5F5F7">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="MusicDock">
+  <meta name="apple-mobile-web-app-title" content="CloudMusic">
+  <meta name="application-name" content="CloudMusic">
   <meta name="format-detection" content="telephone=no">
-  <title>MusicDock · Apple 风格无损音乐工作台</title>
-  <meta name="description" content="适配 iPhone 17 的 Apple 风格本地无损音乐 Dashboard：多音源搜索下载、自定义歌单、播放模式切换、导入 iTunes 曲库与导出到 iPhone 文件。">
+  <title>CloudMusic</title>
+  <meta name="description" content="CloudMusic · Apple 风格跨平台无损音乐工作台">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <!-- SF-style SVG 图标集（零外部依赖） -->
+  <!-- 顶部柔和时辰五色氛围光 -->
+  <div class="ambient-aura" aria-hidden="true"></div>
+
+  <!-- 极简 SF 风格 SVG 图标集 -->
   <svg class="sprite" aria-hidden="true" focusable="false">
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5L12 3.5l8.5 7v9a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-5v6H5a1.5 1.5 0 0 1-1.5-1.5z"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.4 4.4"/></symbol>
@@ -41,7 +44,6 @@
     <symbol id="i-lyrics" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M8 9h8M8 12.5h6M8 16h4"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
     <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
-    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
     <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6.5 7l.8 12h9.4l.8-12M10 11v5M14 11v5"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
@@ -53,21 +55,20 @@
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
     <symbol id="i-list-plus" viewBox="0 0 24 24"><path d="M4 7h12M4 12h9M4 17h7M18 13v7M14.5 16.5h7"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13.5a4.5 4.5 0 0 0 6.4.4l2.4-2.4a4.5 4.5 0 0 0-6.4-6.4L11 6.5M14 10.5a4.5 4.5 0 0 0-6.4-.4l-2.4 2.4a4.5 4.5 0 0 0 6.4 6.4l1.4-1.4"/></symbol>
-    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11.5" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8.5a2 2 0 0 0 2 2h2.5"/></symbol>
-    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
-    <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
     <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="6.5" cy="17.5" r="2.5"/><path d="M8.7 8.5L20 19M8.7 15.5L20 5"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="9" width="17" height="4" rx="1"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7M12 9v12M12 9c-1.5-3-5.5-3-5.5-.5S9.5 9 12 9zm0 0c1.5-3 5.5-3 5.5-.5S14.5 9 12 9z"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h3.5A4.5 4.5 0 0 0 21 8.5C21 5.4 17 3 12 3z"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="10.5" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="7.5" r="1" fill="currentColor" stroke="none"/></symbol>
   </svg>
 
   <div class="app-shell">
-    <!-- 桌面/iPad 左侧苹果音乐风格导航栏 -->
+    <!-- iPad 横屏 / 桌面左侧毛玻璃导航栏 -->
     <aside class="sidebar" aria-label="侧边导航">
       <div class="sidebar-brand" data-view="home">
-        <img src="/static/icons/icon-192.png" alt="MusicDock" class="brand-icon">
+        <img src="/static/icons/icon-192.png" alt="CloudMusic" class="brand-icon">
         <div>
-          <strong>MusicDock</strong>
-          <small>Apple Music 风格工作台</small>
+          <strong>CloudMusic</strong>
+          <small id="sidebarShichen">五色律动</small>
         </div>
       </div>
 
@@ -79,7 +80,7 @@
           <svg><use href="#i-search"/></svg><span>搜索</span>
         </button>
         <button class="nav-item" data-view="library" type="button">
-          <svg><use href="#i-library"/></svg><span>资料库</span>
+          <svg><use href="#i-library"/></svg><span>曲库</span>
         </button>
         <button class="nav-item" data-view="playlists" type="button">
           <svg><use href="#i-playlists"/></svg><span>歌单</span>
@@ -91,8 +92,8 @@
 
       <div class="sidebar-section">
         <div class="sidebar-section-head">
-          <span>我的歌单</span>
-          <button class="icon-circle-sm" id="sidebarNewPlaylist" type="button" aria-label="新建歌单" title="新建歌单">
+          <span>歌单</span>
+          <button class="icon-circle-sm" id="sidebarNewPlaylist" type="button" aria-label="新建歌单">
             <svg><use href="#i-plus"/></svg>
           </button>
         </div>
@@ -102,114 +103,110 @@
       <div class="sidebar-foot">
         <button class="sidebar-pill-btn" id="sidebarRingtoneBtn" type="button">
           <svg><use href="#i-bell"/></svg>
-          <span>iPhone 铃声工坊</span>
+          <span>铃声</span>
           <span class="badge-pill" id="sidebarRingtoneCount" hidden>0</span>
         </button>
         <button class="sidebar-pill-btn" id="sidebarQueueBtn" type="button">
           <svg><use href="#i-download"/></svg>
-          <span>下载队列</span>
+          <span>队列</span>
           <span class="badge-pill" id="sidebarQueueCount" hidden>0</span>
         </button>
-        <button class="sidebar-pill-btn" id="sidebarIphoneBtn" type="button">
-          <svg><use href="#i-iphone"/></svg>
-          <span>连接到 iPhone 17</span>
+        <button class="sidebar-pill-btn" id="sidebarDonateBtn" type="button">
+          <svg><use href="#i-gift"/></svg>
+          <span>赞赏</span>
         </button>
       </div>
     </aside>
 
     <!-- 主内容滚动区 -->
     <main class="main-canvas" id="mainCanvas">
-      <!-- ==================== 主页 Dashboard ==================== -->
+      <!-- ==================== 主页 ==================== -->
       <section class="view" id="view-home" aria-labelledby="homeTitle">
         <header class="ios-header">
           <div class="ios-header-top">
-            <p class="ios-date" id="homeGreeting">现在就听</p>
+            <button class="shichen-pill" id="shichenPill" type="button" aria-label="切换十二时辰五色主题">
+              <span class="shichen-dot"></span>
+              <span id="shichenLabel">午时 · 赤</span>
+            </button>
             <div class="header-actions">
               <button class="icon-circle" id="homeQueueBtn" type="button" aria-label="下载队列">
                 <svg><use href="#i-download"/></svg>
                 <span class="dot-badge" id="homeQueueCount" hidden>0</span>
               </button>
-              <button class="icon-circle" id="homeIphoneBtn" type="button" aria-label="添加到主屏幕与连接指南" title="添加到 iPhone 主屏幕">
-                <svg><use href="#i-iphone"/></svg>
+              <button class="icon-circle" id="homeDonateBtn" type="button" aria-label="赞赏支持" title="赞赏支持">
+                <svg><use href="#i-gift"/></svg>
               </button>
-              <button class="icon-circle" id="themeQuickBtn" type="button" aria-label="切换浅色或深色外观" title="切换外观">
+              <button class="icon-circle" id="themeQuickBtn" type="button" aria-label="浅色或深色模式" title="切换深浅模式">
                 <svg><use href="#i-sun"/></svg>
               </button>
             </div>
           </div>
-          <h1 class="ios-large-title" id="homeTitle">音乐坞</h1>
+          <h1 class="ios-large-title" id="homeTitle">CloudMusic</h1>
         </header>
 
-        <!-- 主页快捷搜索入口 -->
+        <!-- 极简搜索入口 -->
         <form class="quick-search-bar" id="homeSearchForm" role="search">
           <svg aria-hidden="true"><use href="#i-search"/></svg>
-          <input id="homeSearchInput" type="search" placeholder="搜索歌曲、歌手、专辑或歌单…" autocomplete="off" spellcheck="false" aria-label="快速搜索">
+          <input id="homeSearchInput" type="search" placeholder="搜索歌曲、歌手…" autocomplete="off" spellcheck="false" aria-label="快速搜索">
         </form>
 
-        <!-- iPhone 17 添加到主屏幕提示横幅（若已在独立 App 模式则自动隐藏） -->
+        <!-- 安装到主屏幕精简胶囊（支持 iOS / iPadOS / Android / 鸿蒙） -->
         <div class="pwa-banner" id="pwaBanner" hidden>
           <img src="/static/icons/icon-192.png" alt="" class="pwa-banner-icon">
           <div class="pwa-banner-copy">
-            <strong>添加到 iPhone 17 主屏幕</strong>
-            <span>全屏沉浸播放 · 锁屏与灵动岛控制 · 一键导出文件</span>
+            <strong>添加到主屏幕</strong>
+            <span id="pwaBannerHint">全屏沉浸播放</span>
           </div>
-          <button class="btn-apple-sm" id="openPwaGuideBtn" type="button">安装指南</button>
+          <button class="btn-apple-sm" id="openPwaGuideBtn" type="button">安装</button>
         </div>
 
-        <!-- 仪表盘核心数据指标卡 -->
+        <!-- 极简 4 格数据条 -->
         <div class="stats-grid" id="homeStatsGrid">
           <button class="stat-card" type="button" data-view="library">
-            <span class="stat-label">曲库歌曲</span>
             <strong class="stat-value" id="statCount">0</strong>
-            <span class="stat-sub" id="statSize">0 MB</span>
+            <span class="stat-label">曲库</span>
           </button>
           <button class="stat-card" type="button" id="statLosslessCard">
-            <span class="stat-label">无损音频</span>
             <strong class="stat-value accent-text" id="statLossless">0</strong>
-            <span class="stat-sub">FLAC / ALAC</span>
+            <span class="stat-label">无损</span>
           </button>
           <button class="stat-card" type="button" data-view="playlists">
-            <span class="stat-label">我的歌单</span>
             <strong class="stat-value" id="statPlaylists">0</strong>
-            <span class="stat-sub" id="statFavorites">0 首喜欢</span>
+            <span class="stat-label">歌单</span>
           </button>
-          <button class="stat-card" type="button" id="statItunesCard">
-            <span class="stat-label">iTunes 同步</span>
-            <strong class="stat-value" id="statItunesState">就绪</strong>
-            <span class="stat-sub" id="statItunesSub">支持一键导入</span>
+          <button class="stat-card" type="button" id="statRingtonesCard">
+            <strong class="stat-value" id="statRingtones">0</strong>
+            <span class="stat-label">铃声</span>
           </button>
         </div>
 
-        <!-- 快捷操作胶囊栏 -->
+        <!-- 精简快捷操作胶囊 -->
         <div class="quick-pills" aria-label="快捷操作">
           <button class="apple-pill is-primary" id="homePlayAllBtn" type="button">
-            <svg><use href="#i-play"/></svg>播放全部
+            <svg><use href="#i-play"/></svg>播放
           </button>
           <button class="apple-pill" id="homeShuffleBtn" type="button">
-            <svg><use href="#i-shuffle"/></svg>随机播放
+            <svg><use href="#i-shuffle"/></svg>随机
           </button>
           <button class="apple-pill" id="homeRingtoneBtn" type="button">
-            <svg><use href="#i-bell"/></svg>制作 iPhone 铃声
+            <svg><use href="#i-bell"/></svg>铃声
           </button>
           <button class="apple-pill" id="homeNewPlaylistBtn" type="button">
-            <svg><use href="#i-plus"/></svg>新建歌单
-          </button>
-          <button class="apple-pill" id="homeImportExtBtn" type="button">
-            <svg><use href="#i-link"/></svg>导入外部歌单
+            <svg><use href="#i-plus"/></svg>歌单
           </button>
           <button class="apple-pill" id="homeExportFilesBtn" type="button">
-            <svg><use href="#i-share"/></svg>导出到 iPhone 文件
+            <svg><use href="#i-share"/></svg>导出
           </button>
           <button class="apple-pill" id="homeImportItunesBtn" type="button">
-            <svg><use href="#i-itunes"/></svg>导入 iTunes 曲库
+            <svg><use href="#i-itunes"/></svg>iTunes
           </button>
         </div>
 
-        <!-- 最近下载 -->
+        <!-- 最近添加 -->
         <section class="home-section">
           <div class="section-head">
             <h2>最近添加</h2>
-            <button class="text-link" data-view="library" type="button">查看全部</button>
+            <button class="text-link" data-view="library" type="button">全部</button>
           </div>
           <div class="album-rail" id="homeRecentRail"></div>
         </section>
@@ -217,43 +214,42 @@
         <!-- 我的歌单 -->
         <section class="home-section">
           <div class="section-head">
-            <h2>我的歌单</h2>
-            <button class="text-link" data-view="playlists" type="button">管理歌单</button>
+            <h2>歌单</h2>
+            <button class="text-link" data-view="playlists" type="button">管理</button>
           </div>
           <div class="playlist-rail" id="homePlaylistRail"></div>
         </section>
 
-        <!-- iPhone 铃声工坊 -->
-        <section class="home-section">
+        <!-- 铃声（有铃声时展示） -->
+        <section class="home-section" id="homeRingtonesSection">
           <div class="section-head">
-            <h2>iPhone 铃声 (.m4r)</h2>
-            <button class="text-link" id="homeManageRingtonesBtn" type="button">铃声工坊</button>
+            <h2>铃声</h2>
+            <button class="text-link" id="homeManageRingtonesBtn" type="button">工坊</button>
           </div>
           <div class="track-list-card" id="homeRingtonesList"></div>
         </section>
 
-        <!-- 推荐搜索 -->
+        <!-- 快速探索 -->
         <section class="home-section">
           <div class="section-head">
-            <h2>快速探索</h2>
-            <span class="section-hint" id="homeSourcesSummary">多音源聚合</span>
+            <h2>探索</h2>
           </div>
           <div class="discover-chips" id="homeSuggestions">
-            <button type="button" data-q="晴天 周杰伦">晴天 · 周杰伦</button>
-            <button type="button" data-q="五月天 温柔">温柔 · 五月天</button>
-            <button type="button" data-q="久石让 summer">Summer · 久石让</button>
-            <button type="button" data-q="林俊杰 江南">江南 · 林俊杰</button>
-            <button type="button" data-q="lofi">Lofi 轻音乐</button>
-            <button type="button" data-q="Mozart Piano">古典钢琴</button>
+            <button type="button" data-q="晴天 周杰伦">晴天</button>
+            <button type="button" data-q="五月天 温柔">温柔</button>
+            <button type="button" data-q="久石让 summer">Summer</button>
+            <button type="button" data-q="林俊杰 江南">江南</button>
+            <button type="button" data-q="lofi">Lofi</button>
+            <button type="button" data-q="Mozart Piano">钢琴</button>
           </div>
         </section>
       </section>
 
-      <!-- ==================== 搜索 Search ==================== -->
+      <!-- ==================== 搜索 ==================== -->
       <section class="view" id="view-search" aria-labelledby="searchTitle" hidden>
         <header class="ios-header">
           <div class="ios-header-top">
-            <p class="ios-date">多源聚合 · 无损优先</p>
+            <p class="ios-date">多源聚合</p>
             <div class="header-actions">
               <button class="text-link" id="playlistImportBtn" type="button">导入歌单</button>
               <button class="icon-circle" id="searchQueueBtn" type="button" aria-label="下载队列">
@@ -268,15 +264,15 @@
         <form class="search-composer" id="searchForm" role="search">
           <div class="ios-search-field">
             <svg aria-hidden="true"><use href="#i-search"/></svg>
-            <input id="searchInput" name="q" type="search" placeholder="艺人、歌曲、歌词或专辑" autocomplete="off" spellcheck="false" aria-label="搜索关键词">
+            <input id="searchInput" name="q" type="search" placeholder="歌名、歌手、专辑" autocomplete="off" spellcheck="false" aria-label="搜索关键词">
             <button class="clear-input-btn" id="clearSearchInput" type="button" aria-label="清空" hidden>
               <svg><use href="#i-close"/></svg>
             </button>
           </div>
           <div class="search-bar-row">
             <div class="segmented-sm" id="qualitySegment" role="radiogroup" aria-label="下载音质">
-              <button type="button" class="seg-btn is-active" data-quality="lossless">无损优先</button>
-              <button type="button" class="seg-btn" data-quality="best">最高</button>
+              <button type="button" class="seg-btn is-active" data-quality="lossless">无损</button>
+              <button type="button" class="seg-btn" data-quality="best">高清</button>
               <button type="button" class="seg-btn" data-quality="standard">标准</button>
             </div>
             <button class="btn-apple-primary" id="searchBtn" type="submit">搜索</button>
@@ -292,30 +288,30 @@
         <div class="results-container" id="results"></div>
       </section>
 
-      <!-- ==================== 资料库 Library ==================== -->
+      <!-- ==================== 曲库 ==================== -->
       <section class="view" id="view-library" aria-labelledby="libraryTitle" hidden>
         <header class="ios-header">
           <div class="ios-header-top">
-            <p class="ios-date" id="libraryStats">本地音乐</p>
+            <p class="ios-date" id="libraryStats">0 首</p>
             <div class="header-actions">
               <button class="text-link" id="librarySelectToggle" type="button">选择</button>
-              <button class="icon-circle" id="libraryItunesAllBtn" type="button" aria-label="批量导入 iTunes" title="导入到 iTunes 曲库">
+              <button class="icon-circle" id="libraryItunesAllBtn" type="button" aria-label="导入 iTunes" title="导入 iTunes">
                 <svg><use href="#i-itunes"/></svg>
               </button>
             </div>
           </div>
-          <h1 class="ios-large-title" id="libraryTitle">资料库</h1>
+          <h1 class="ios-large-title" id="libraryTitle">曲库</h1>
         </header>
 
         <div class="library-toolbar">
           <div class="ios-search-field compact">
             <svg aria-hidden="true"><use href="#i-search"/></svg>
-            <input id="libraryFilter" type="search" placeholder="在资料库中查找" aria-label="筛选曲库">
+            <input id="libraryFilter" type="search" placeholder="筛选曲库" aria-label="筛选曲库">
           </div>
 
           <div class="segmented-control" id="librarySegment" role="tablist">
             <button class="seg-btn is-active" type="button" data-lib-tab="all">全部</button>
-            <button class="seg-btn" type="button" data-lib-tab="favorites">我喜欢</button>
+            <button class="seg-btn" type="button" data-lib-tab="favorites">喜欢</button>
             <button class="seg-btn" type="button" data-lib-tab="lossless">无损</button>
           </div>
 
@@ -324,7 +320,7 @@
               <svg><use href="#i-play"/></svg>播放
             </button>
             <button class="btn-apple-hero is-tinted" id="libraryShuffleBtn" type="button">
-              <svg><use href="#i-shuffle"/></svg>随机播放
+              <svg><use href="#i-shuffle"/></svg>随机
             </button>
           </div>
         </div>
@@ -332,16 +328,15 @@
         <div class="track-list-card" id="libraryList"></div>
       </section>
 
-      <!-- ==================== 歌单 Playlists ==================== -->
+      <!-- ==================== 歌单 ==================== -->
       <section class="view" id="view-playlists" aria-labelledby="playlistsTitle" hidden>
-        <!-- 歌单总览 -->
         <div id="playlistsOverview">
           <header class="ios-header">
             <div class="ios-header-top">
-              <p class="ios-date">精选收藏与自建歌单</p>
+              <p class="ios-date">精选收藏</p>
               <div class="header-actions">
-                <button class="text-link" id="playlistsImportExtBtn" type="button">外部导入</button>
-                <button class="icon-circle is-accent" id="createPlaylistBtn" type="button" aria-label="新建歌单" title="新建歌单">
+                <button class="text-link" id="playlistsImportExtBtn" type="button">导入</button>
+                <button class="icon-circle is-accent" id="createPlaylistBtn" type="button" aria-label="新建歌单">
                   <svg><use href="#i-plus"/></svg>
                 </button>
               </div>
@@ -352,14 +347,13 @@
           <div class="playlist-grid" id="playlistGrid"></div>
         </div>
 
-        <!-- 歌单详情子视图 -->
         <div id="playlistDetailView" hidden>
           <div class="subview-nav">
             <button class="back-btn" id="playlistBackBtn" type="button">
               <svg><use href="#i-chevron-left"/></svg><span>歌单</span>
             </button>
             <div class="header-actions">
-              <button class="icon-circle" id="playlistMoreBtn" type="button" aria-label="歌单更多操作">
+              <button class="icon-circle" id="playlistMoreBtn" type="button" aria-label="更多">
                 <svg><use href="#i-more"/></svg>
               </button>
             </div>
@@ -372,19 +366,19 @@
               <svg><use href="#i-play"/></svg>播放
             </button>
             <button class="btn-apple-hero is-tinted" id="playlistShuffleBtn" type="button">
-              <svg><use href="#i-shuffle"/></svg>随机播放
+              <svg><use href="#i-shuffle"/></svg>随机
             </button>
           </div>
 
           <div class="quick-pills playlist-action-pills">
             <button class="apple-pill" id="playlistAddTracksBtn" type="button">
-              <svg><use href="#i-plus"/></svg>添加歌曲
+              <svg><use href="#i-plus"/></svg>加歌
             </button>
             <button class="apple-pill" id="playlistExportZipBtn" type="button">
-              <svg><use href="#i-share"/></svg>导出到 iPhone 文件 (.zip)
+              <svg><use href="#i-share"/></svg>导出 ZIP
             </button>
             <button class="apple-pill" id="playlistImportItunesBtn" type="button">
-              <svg><use href="#i-itunes"/></svg>导入 iTunes 曲库
+              <svg><use href="#i-itunes"/></svg>导 iTunes
             </button>
           </div>
 
@@ -392,23 +386,29 @@
         </div>
       </section>
 
-      <!-- ==================== 设置 Settings ==================== -->
+      <!-- ==================== 设置 ==================== -->
       <section class="view" id="view-settings" aria-labelledby="settingsTitle" hidden>
         <header class="ios-header">
           <div class="ios-header-top">
-            <p class="ios-date" id="versionText">MusicDock</p>
+            <p class="ios-date" id="versionText">CloudMusic</p>
           </div>
           <h1 class="ios-large-title" id="settingsTitle">设置</h1>
         </header>
 
         <form id="settingsForm" class="ios-settings">
           <div class="settings-group">
-            <h2 class="settings-group-title">外观与 iPhone 17 主屏幕</h2>
+            <h2 class="settings-group-title">主题与时辰五色</h2>
             <div class="ios-list-card">
+              <button class="ios-cell is-clickable" id="settingsWuxingBtn" type="button">
+                <div class="cell-label">
+                  <strong>黄帝内经 · 五色主题</strong>
+                  <small id="settingsWuxingSub">随十二时辰自动流转</small>
+                </div>
+                <svg class="chevron"><use href="#i-chevron-right"/></svg>
+              </button>
               <div class="ios-cell">
                 <div class="cell-label">
-                  <strong>外观主题</strong>
-                  <small>适配 iPhone 17 ProMotion OLED 显示屏</small>
+                  <strong>深浅外观</strong>
                 </div>
                 <div class="segmented-sm" id="themeSegment">
                   <button type="button" class="seg-btn" data-theme="auto">自动</button>
@@ -418,8 +418,8 @@
               </div>
               <button class="ios-cell is-clickable" id="settingsPwaBtn" type="button">
                 <div class="cell-label">
-                  <strong>添加到 iPhone 主屏幕 &amp; 局域网连接</strong>
-                  <small id="settingsLanUrl">查看局域网地址与安装引导</small>
+                  <strong>添加到桌面</strong>
+                  <small id="settingsLanUrl">iPhone / iPad / 安卓 / 鸿蒙</small>
                 </div>
                 <svg class="chevron"><use href="#i-chevron-right"/></svg>
               </button>
@@ -427,121 +427,129 @@
           </div>
 
           <div class="settings-group">
-            <h2 class="settings-group-title">iTunes / Apple Music 与 iPhone 文件导出</h2>
+            <h2 class="settings-group-title">同步与导出</h2>
             <div class="ios-list-card">
               <div class="ios-cell">
                 <div class="cell-label">
-                  <strong>同步环境检测</strong>
-                  <small id="itunesEnvSummary">正在检测本机 iTunes / ffmpeg 环境…</small>
+                  <strong>iTunes 环境</strong>
+                  <small id="itunesEnvSummary">检测中…</small>
                 </div>
-                <span class="status-tag" id="itunesEnvBadge">检测中</span>
+                <span class="status-tag" id="itunesEnvBadge">就绪</span>
               </div>
               <label class="ios-cell">
                 <div class="cell-label">
-                  <strong>下载后自动导入 iTunes 曲库</strong>
-                  <small>自动写入 Apple Music 监听目录（FLAC 无损转 ALAC）</small>
+                  <strong>自动导入 iTunes</strong>
                 </div>
                 <input type="checkbox" id="itunesAutoToggle" class="ios-switch">
               </label>
               <label class="ios-cell is-stack">
                 <div class="cell-label">
-                  <strong>iTunes 自动添加目录（留空则自动探测）</strong>
+                  <strong>iTunes 目录（可选）</strong>
                 </div>
-                <input id="itunesDir" type="text" class="ios-input" placeholder="例如 /Users/你/Music/Music/Media.localized/Automatically Add to Music.localized" autocomplete="off" spellcheck="false">
+                <input id="itunesDir" type="text" class="ios-input" placeholder="留空自动识别" autocomplete="off" spellcheck="false">
               </label>
               <label class="ios-cell">
                 <div class="cell-label">
-                  <strong>导出到 iPhone「文件」默认格式</strong>
-                  <small>Apple 兼容模式会将 FLAC 无损转为 ALAC (.m4a)</small>
+                  <strong>导出格式</strong>
                 </div>
                 <select id="appleExportCompat" class="ios-select">
                   <option value="apple">Apple 兼容 (ALAC/MP3)</option>
-                  <option value="original">保留原文件 (FLAC/MP3)</option>
+                  <option value="original">保留原文件</option>
                 </select>
               </label>
             </div>
           </div>
 
           <div class="settings-group">
-            <h2 class="settings-group-title">下载与音源引擎</h2>
+            <h2 class="settings-group-title">下载</h2>
             <div class="ios-list-card">
               <label class="ios-cell is-stack">
                 <div class="cell-label">
-                  <strong>本地音乐保存目录</strong>
+                  <strong>保存目录</strong>
                 </div>
                 <div class="inline-input-row">
                   <input id="saveDir" type="text" class="ios-input" autocomplete="off" spellcheck="false">
-                  <button class="btn-apple-sm" id="openFolderBtn" type="button">打开目录</button>
+                  <button class="btn-apple-sm" id="openFolderBtn" type="button">打开</button>
                 </div>
               </label>
               <label class="ios-cell">
                 <div class="cell-label">
-                  <strong>默认下载音质</strong>
+                  <strong>默认音质</strong>
                 </div>
                 <select id="defaultQuality" class="ios-select">
                   <option value="lossless">无损优先</option>
-                  <option value="best">最高音质</option>
-                  <option value="standard">标准音质</option>
+                  <option value="best">高清</option>
+                  <option value="standard">标准</option>
                 </select>
               </label>
               <label class="ios-cell">
                 <div class="cell-label">
-                  <strong>同时下载任务数</strong>
-                  <small>修改后重启服务生效</small>
+                  <strong>并发下载</strong>
                 </div>
                 <select id="concurrency" class="ios-select">
-                  <option value="1">1 首</option>
-                  <option value="2">2 首</option>
-                  <option value="3">3 首</option>
-                  <option value="4">4 首</option>
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
                 </select>
               </label>
               <label class="ios-cell">
                 <div class="cell-label">
-                  <strong>公开无损镜像通道</strong>
-                  <small>网易云 FLAC 通道，关闭后回落官方 320K</small>
+                  <strong>无损镜像</strong>
                 </div>
                 <input type="checkbox" id="mirrorToggle" class="ios-switch">
               </label>
             </div>
             <div class="settings-save-row">
-              <button class="btn-apple-primary full-width" type="submit">保存设置</button>
+              <button class="btn-apple-primary full-width" type="submit">保存</button>
             </div>
           </div>
 
           <div class="settings-group">
-            <h2 class="settings-group-title">已接入公开音源</h2>
+            <h2 class="settings-group-title">支持</h2>
+            <div class="ios-list-card">
+              <button class="ios-cell is-clickable" id="settingsDonateBtn" type="button">
+                <div class="cell-label">
+                  <strong>赞赏支持 CloudMusic</strong>
+                  <small>微信扫码打赏</small>
+                </div>
+                <svg class="chevron"><use href="#i-chevron-right"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h2 class="settings-group-title">音源</h2>
             <div class="ios-list-card">
               <ul class="source-notes-list" id="sourceNotes"></ul>
             </div>
-            <p class="settings-footnote">仅聚合公开可访问接口，不登录、不绕过 DRM。音频版权归各权利方所有，请支持正版音乐。</p>
           </div>
         </form>
       </section>
     </main>
 
-    <!-- 多选批量操作浮动条 -->
+    <!-- 多选操作条 -->
     <div class="bulk-bar" id="selectionBar" hidden>
-      <span class="bulk-count"><strong id="selectionCount">0</strong> 首已选</span>
+      <span class="bulk-count"><strong id="selectionCount">0</strong> 已选</span>
       <div class="bulk-actions" id="selectionActions"></div>
     </div>
 
-    <!-- 底部悬浮 Apple Music 迷你播放器 -->
+    <!-- 悬浮迷你播放器 -->
     <div class="mini-player" id="miniPlayer" hidden role="region" aria-label="正在播放">
       <div class="mini-progress-track"><div class="mini-progress-fill" id="miniProgressFill"></div></div>
       <div class="mini-player-inner">
-        <button class="mini-main" id="miniOpenFull" type="button" aria-label="展开全屏播放器">
+        <button class="mini-main" id="miniOpenFull" type="button" aria-label="展开播放器">
           <div class="mini-art" id="miniCoverWrap"></div>
           <div class="mini-meta">
             <strong id="miniTitle">未在播放</strong>
-            <span id="miniArtist">选择一首歌开始聆听</span>
+            <span id="miniArtist"></span>
           </div>
         </button>
         <div class="mini-controls">
-          <button class="mini-btn mode-mini-btn" id="miniModeBtn" type="button" aria-label="切换播放模式" title="切换播放模式">
+          <button class="mini-btn mode-mini-btn" id="miniModeBtn" type="button" aria-label="播放模式">
             <svg><use href="#i-repeat"/></svg>
           </button>
-          <button class="mini-btn" id="miniPlayBtn" type="button" aria-label="播放或暂停">
+          <button class="mini-btn" id="miniPlayBtn" type="button" aria-label="播放暂停">
             <svg><use href="#i-play"/></svg>
           </button>
           <button class="mini-btn" id="miniNextBtn" type="button" aria-label="下一首">
@@ -551,7 +559,7 @@
       </div>
     </div>
 
-    <!-- iPhone 17 底部液态毛玻璃 Tab Bar -->
+    <!-- 底部毛玻璃 Tab Bar（iPhone / iPad 竖屏 / Android / 鸿蒙） -->
     <nav class="tabbar" aria-label="底部导航">
       <button class="tab-item is-active" data-view="home" type="button">
         <svg><use href="#i-home"/></svg><span>主页</span>
@@ -560,7 +568,7 @@
         <svg><use href="#i-search"/></svg><span>搜索</span>
       </button>
       <button class="tab-item" data-view="library" type="button">
-        <svg><use href="#i-library"/></svg><span>资料库</span>
+        <svg><use href="#i-library"/></svg><span>曲库</span>
       </button>
       <button class="tab-item" data-view="playlists" type="button">
         <svg><use href="#i-playlists"/></svg><span>歌单</span>
@@ -571,44 +579,47 @@
     </nav>
   </div>
 
-  <!-- 全屏 Apple Music Now Playing Sheet -->
+  <!-- 全屏沉浸式 Apple Music Now Playing Sheet（含实时音频律动光晕与频谱） -->
   <div class="now-playing-sheet" id="nowPlayingSheet" aria-hidden="true">
     <div class="np-backdrop" id="npBackdrop"></div>
+    <canvas class="np-aurora-canvas" id="npAuroraCanvas" aria-hidden="true"></canvas>
     <div class="np-content">
       <header class="np-head">
-        <button class="np-grabber-btn" id="npCloseBtn" type="button" aria-label="收起播放器">
+        <button class="np-grabber-btn" id="npCloseBtn" type="button" aria-label="收起">
           <span class="grabber"></span>
         </button>
         <div class="np-head-row">
-          <span class="np-quality-pill" id="npQualityBadge">本地无损</span>
-          <button class="np-icon-btn" id="npMoreBtn" type="button" aria-label="更多操作">
+          <span class="np-quality-pill" id="npQualityBadge">无损</span>
+          <button class="np-icon-btn" id="npMoreBtn" type="button" aria-label="更多">
             <svg><use href="#i-more"/></svg>
           </button>
         </div>
       </header>
 
-      <!-- 面板 1：封面与控制 -->
+      <!-- 封面与音频律动频谱 -->
       <div class="np-pane" id="npPaneArtwork">
         <div class="np-artwork-stage">
+          <div class="np-artwork-glow" id="npArtworkGlow"></div>
           <div class="np-artwork-box" id="npArtworkBox"></div>
         </div>
+        <canvas class="np-spectrum" id="npSpectrum" width="320" height="44" aria-hidden="true"></canvas>
         <div class="np-track-row">
           <div class="np-track-meta">
             <h2 id="npTitle">未在播放</h2>
             <p id="npArtist"></p>
           </div>
           <div class="np-track-quick">
-            <button class="np-circle-btn" id="npFavoriteBtn" type="button" aria-label="收藏">
+            <button class="np-circle-btn" id="npFavoriteBtn" type="button" aria-label="喜欢">
               <svg><use href="#i-heart"/></svg>
             </button>
-            <button class="np-circle-btn" id="npAddToPlaylistBtn" type="button" aria-label="加入歌单" title="加入歌单">
+            <button class="np-circle-btn" id="npAddToPlaylistBtn" type="button" aria-label="加歌单">
               <svg><use href="#i-list-plus"/></svg>
             </button>
           </div>
         </div>
       </div>
 
-      <!-- 面板 2：全屏滚动歌词 -->
+      <!-- 滚动歌词 -->
       <div class="np-pane np-lyrics-pane" id="npPaneLyrics" hidden>
         <div class="np-mini-header">
           <div class="np-mini-art" id="npLyricsCover"></div>
@@ -620,11 +631,11 @@
         <div class="np-lyrics-scroll" id="npLyricsList"></div>
       </div>
 
-      <!-- 面板 3：待播队列 -->
+      <!-- 待播队列 -->
       <div class="np-pane np-queue-pane" id="npPaneQueue" hidden>
         <div class="np-queue-head">
           <div>
-            <strong>待播清单</strong>
+            <strong>队列</strong>
             <span id="npQueueMeta">0 首</span>
           </div>
           <div class="np-queue-actions">
@@ -635,7 +646,7 @@
         <div class="np-queue-scroll" id="npQueueList"></div>
       </div>
 
-      <!-- 底部播放进度与主控制区 -->
+      <!-- 进度与主控 -->
       <div class="np-controls-dock">
         <div class="np-scrubber">
           <input type="range" id="npSeek" min="0" max="1000" value="0" aria-label="播放进度">
@@ -646,7 +657,7 @@
         </div>
 
         <div class="np-transport">
-          <button class="np-mode-btn" id="npModeBtn" type="button" aria-label="切换播放模式" title="切换播放模式">
+          <button class="np-mode-btn" id="npModeBtn" type="button" aria-label="切换播放模式">
             <svg><use href="#i-repeat"/></svg>
             <span id="npModeLabel">列表循环</span>
           </button>
@@ -654,14 +665,14 @@
             <button class="np-ctrl-btn" id="npPrevBtn" type="button" aria-label="上一首">
               <svg><use href="#i-prev"/></svg>
             </button>
-            <button class="np-play-btn" id="npPlayBtn" type="button" aria-label="播放或暂停">
+            <button class="np-play-btn" id="npPlayBtn" type="button" aria-label="播放暂停">
               <svg><use href="#i-play"/></svg>
             </button>
             <button class="np-ctrl-btn" id="npNextBtn" type="button" aria-label="下一首">
               <svg><use href="#i-next"/></svg>
             </button>
           </div>
-          <button class="np-mode-btn" id="npExportBtn" type="button" aria-label="导出到 iPhone 文件" title="导出到 iPhone 文件">
+          <button class="np-mode-btn" id="npExportBtn" type="button" aria-label="导出">
             <svg><use href="#i-share"/></svg>
             <span>导出</span>
           </button>
@@ -682,16 +693,15 @@
     </div>
   </div>
 
-  <!-- 遮罩层与 iOS 风格底部 Sheet / 弹窗 -->
+  <!-- 遮罩与下载队列 Sheet -->
   <div class="scrim" id="scrim" hidden></div>
 
-  <!-- 下载队列 Sheet -->
   <aside class="ios-sheet" id="queueSheet" aria-label="下载队列" aria-hidden="true">
     <div class="sheet-grabber"></div>
     <header class="sheet-head">
       <div>
         <h2>下载队列</h2>
-        <p id="queueSummary">当前没有任务</p>
+        <p id="queueSummary">无任务</p>
       </div>
       <button class="icon-circle-sm" id="closeQueue" type="button" aria-label="关闭"><svg><use href="#i-close"/></svg></button>
     </header>
@@ -701,7 +711,7 @@
         <div id="queueActive" class="queue-list"></div>
       </div>
       <div class="queue-group">
-        <h3>最近完成</h3>
+        <h3>已完成</h3>
         <div id="queueRecent" class="queue-list"></div>
       </div>
     </div>
@@ -720,22 +730,22 @@
     </div>
   </div>
 
-  <!-- Apple 风格云端访问密码锁屏（仅在配置 MUSICDOCK_ACCESS_KEY 时显示） -->
+  <!-- 访问密码锁屏 -->
   <div class="lock-screen" id="lockScreen" hidden>
     <form class="lock-card" id="lockForm">
-      <img src="/static/icons/icon-192.png" alt="MusicDock" class="lock-icon">
-      <h2>MusicDock 音乐坞</h2>
-      <p>已开启私人访问保护，输入密码解锁你的个人曲库</p>
-      <input id="lockPassword" type="password" class="ios-input" placeholder="输入访问密码" autocomplete="current-password" required>
+      <img src="/static/icons/icon-192.png" alt="CloudMusic" class="lock-icon">
+      <h2>CloudMusic</h2>
+      <p>输入密码解锁</p>
+      <input id="lockPassword" type="password" class="ios-input" placeholder="访问密码" autocomplete="current-password" required>
       <p class="lock-error" id="lockError" hidden></p>
-      <button class="btn-apple-primary full-width" id="lockSubmit" type="submit">解锁进入</button>
+      <button class="btn-apple-primary full-width" id="lockSubmit" type="submit">解锁</button>
     </form>
   </div>
 
-  <!-- 顶部胶囊 Toast（灵动岛风格） -->
+  <!-- 顶部灵动胶囊 Toast -->
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
-  <audio id="audio" preload="metadata" playsinline></audio>
+  <audio id="audio" preload="metadata" playsinline crossorigin="anonymous"></audio>
   <script src="/static/app.js" defer></script>
 </body>
 </html>

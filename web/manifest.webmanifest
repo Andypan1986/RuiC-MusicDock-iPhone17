@@ -1,16 +1,15 @@
 {
-  "name": "MusicDock 音乐坞",
-  "short_name": "MusicDock",
-  "description": "Apple 风格本地无损音乐工作台 · 支持 iPhone 17 主屏幕、歌单、播放模式、iTunes 导入与文件导出",
+  "name": "CloudMusic",
+  "short_name": "CloudMusic",
+  "description": "Apple 风格跨平台无损音乐工作台 · 适配 iPhone / iPad / Android / 鸿蒙，黄帝内经十二时辰五色主题",
   "start_url": "/#home",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
-  "orientation": "portrait-primary",
   "background_color": "#000000",
-  "theme_color": "#FA243C",
+  "theme_color": "#E63946",
   "lang": "zh-CN",
-  "categories": ["music", "entertainment", "utilities"],
+  "categories": ["music", "entertainment"],
   "icons": [
     {
       "src": "/static/icons/apple-touch-icon.png",

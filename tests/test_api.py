@@ -11,7 +11,7 @@ def test_health_and_sources():
         health = client.get("/api/health")
         assert health.status_code == 200
         payload = health.json()
-        assert payload["app_cn"] == "音乐坞"
+        assert payload["app_cn"] == "CloudMusic"
         assert payload["sources"] >= 6
 
         sources = client.get("/api/sources").json()["sources"]
